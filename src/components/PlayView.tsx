@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { HoldemHand, HandConfig, Player } from '../game/holdem';
 import { BOTS, botById } from '../bots/personalities';
 import { CardRow } from './Card';
-import { recordHand } from '../lib/handHistory';
+import { recordFromHand, recordHand } from '../lib/handHistory';
+import { CoachNote, handNotes, NOTES_VERSION, rankNotes } from '../coach/notes';
 
 const START_STACK = 1000;
 const SB = 5;
@@ -87,6 +88,8 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
   // only written to the history once (the driver effect runs every render).
   const heroStartRef = useRef(START_STACK);
   const recordedRef = useRef(false);
+  // The coach's notes on the hand that just finished (null until computed).
+  const [notes, setNotes] = useState<CoachNote[] | null>(null);
   const [, setTick] = useState(0);
   const [handNum, setHandNum] = useState(0);
   const [raiseTo, setRaiseTo] = useState(BB * 3);
@@ -111,6 +114,7 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
     };
     heroStartRef.current = seatsRef.current[0].stack;
     recordedRef.current = false;
+    setNotes(null);
     handRef.current = new HoldemHand(cfg);
     setHandNum((n) => n + 1);
     rerender();
@@ -131,20 +135,15 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
         hand.players.forEach((p, i) => (seatsRef.current[i].stack = p.stack));
         if (!recordedRef.current) {
           recordedRef.current = true;
-          const hero = hand.players[0];
-          const heroIdx = hand.players.findIndex((p) => p.isHuman);
-          recordHand({
-            ts: Date.now(),
-            hole: hero.hole ?? [0, 0],
-            board: [...hand.board],
-            bots: [...botIds],
-            net: hero.stack - heroStartRef.current,
-            bigBlind: BB,
-            invested: hero.totalCommitted,
-            sawShowdown: hand.players.filter((p) => !p.folded).length > 1,
-            won: hand.winners.includes(heroIdx),
-            log: hand.log.map((l) => ({ text: l.text, kind: l.kind })),
-          });
+          const rec = recordFromHand(hand, seatsRef.current.map((s) => s.botId ?? null), heroStartRef.current);
+          let fresh: CoachNote[] = [];
+          try {
+            fresh = handNotes({ ...rec, id: String(rec.ts), starred: false });
+          } catch {
+            fresh = []; // coaching is best-effort; never lose the hand over it
+          }
+          recordHand({ ...rec, coach: { v: NOTES_VERSION, notes: fresh } });
+          setNotes(fresh);
         }
       }
       return;
@@ -295,7 +294,30 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
         </div>
       )}
 
+      {showdown && notes && <CoachLine notes={notes} />}
+
       <HandLog hand={hand} hero={hero} />
+    </div>
+  );
+}
+
+// One or two lines from the coach under the finished hand; the Coach tab has the rest.
+function CoachLine({ notes }: { notes: CoachNote[] }) {
+  const top = rankNotes(notes).filter((n) => n.level !== 'info').slice(0, 2);
+  return (
+    <div className="coach-line">
+      <span className="coach-line-tag">Coach</span>
+      {top.length === 0 ? (
+        <span className="muted">Nothing to flag this hand.</span>
+      ) : (
+        <ul>
+          {top.map((n, i) => (
+            <li key={i} className={`note-${n.level}`}>
+              {n.text}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

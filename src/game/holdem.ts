@@ -35,6 +35,39 @@ export interface LogEntry {
   kind: 'action' | 'street' | 'result' | 'info';
 }
 
+/**
+ * One betting decision, recorded as it happened, so a finished hand can be
+ * analysed (by the coach) without re-parsing the text log. Blinds are not events.
+ */
+export interface ActionEvent {
+  seat: number;
+  street: Exclude<Street, 'showdown'>;
+  /** What the action did: an all-in for less than a call is recorded as a call. */
+  kind: 'fold' | 'check' | 'call' | 'raise';
+  /** Raise: the total committed this street afterwards (the new bet). Call: chips added. */
+  amount: number;
+  /** Chips the player owed before acting (0 = checked to). */
+  toCall: number;
+  /** Pot before the action, including bets already made this street. */
+  pot: number;
+  /** Stack behind before the action. */
+  stack: number;
+}
+
+/** Coarse table position of seat `idx` at an `n`-handed table with the button on `button`. */
+export function tablePosition(idx: number, n: number, button: number): Position {
+  if (n === 2) return idx === button ? 'SB' : 'BB';
+  const sbIdx = (button + 1) % n;
+  const bbIdx = (button + 2) % n;
+  if (idx === button) return 'BTN';
+  if (idx === sbIdx) return 'SB';
+  if (idx === bbIdx) return 'BB';
+  const rel = (idx - button + n) % n; // 3..n-1 for the remaining seats
+  if (rel === n - 1) return 'CO';
+  if (rel === n - 2 && n >= 5) return 'MP';
+  return 'UTG';
+}
+
 export class HoldemHand {
   players: Player[];
   deck: Card[];
@@ -49,6 +82,8 @@ export class HoldemHand {
   toActIndex = -1;
   lastAggressor = -1;
   log: LogEntry[] = [];
+  /** Every betting action this hand, in order. */
+  actions: ActionEvent[] = [];
   finished = false;
   winners: number[] = [];
   private rng: () => number;
@@ -162,6 +197,15 @@ export class HoldemHand {
     const idx = this.toActIndex;
     const p = this.players[idx];
     const toCall = this.currentBet - p.committed;
+    const event: ActionEvent = {
+      seat: idx,
+      street: this.street as ActionEvent['street'],
+      kind,
+      amount: 0,
+      toCall: Math.max(0, toCall),
+      pot: this.pot,
+      stack: p.stack,
+    };
 
     if (kind === 'fold') {
       p.folded = true;
@@ -173,6 +217,7 @@ export class HoldemHand {
     } else if (kind === 'call') {
       const amt = Math.min(toCall, p.stack);
       this.commit(p, amt);
+      event.amount = amt;
       p.lastAction = `CALL ${amt}`;
       this.log.push({ text: `${p.name} calls ${amt}.`, kind: 'action' });
     } else if (kind === 'raise') {
@@ -186,8 +231,11 @@ export class HoldemHand {
         // All-in for less than a full call: an undercall, not a raise. The
         // current bet is unchanged and the action is not reopened.
         p.lastAction = 'ALL-IN';
+        event.kind = 'call';
+        event.amount = add;
         this.log.push({ text: `${p.name} calls ${add} and is all-in.`, kind: 'action' });
       } else {
+        event.amount = capped;
         const fullRaise = raiseIncrement >= this.minRaise;
         this.currentBet = capped;
         this.lastAggressor = idx;
@@ -215,6 +263,7 @@ export class HoldemHand {
     }
 
     p.hasActed = true;
+    this.actions.push(event);
     this.advance();
   }
 
@@ -316,18 +365,8 @@ export class HoldemHand {
   }
 
   // Coarse table position for a seat, used to widen/narrow bot preflop ranges.
-  private positionOf(idx: number): Position {
-    const n = this.n();
-    if (n === 2) return idx === this.buttonIndex ? 'SB' : 'BB';
-    const sbIdx = (this.buttonIndex + 1) % n;
-    const bbIdx = (this.buttonIndex + 2) % n;
-    if (idx === this.buttonIndex) return 'BTN';
-    if (idx === sbIdx) return 'SB';
-    if (idx === bbIdx) return 'BB';
-    const rel = (idx - this.buttonIndex + n) % n; // 3..n-1 for the remaining seats
-    if (rel === n - 1) return 'CO';
-    if (rel === n - 2 && n >= 5) return 'MP';
-    return 'UTG';
+  positionOf(idx: number): Position {
+    return tablePosition(idx, this.n(), this.buttonIndex);
   }
 
   private finishHand(): void {

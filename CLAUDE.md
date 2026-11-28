@@ -64,13 +64,25 @@ src/
                        postflop gauges equity vs a plausible continuing range.
   game/
     holdem.ts        · HoldemHand — full betting state machine (blinds, streets, side pots,
-                       showdown). Bots are driven via hand.stepBot().
+                       showdown). Bots are driven via hand.stepBot(). Every action is also
+                       recorded as a structured ActionEvent in hand.actions (for the coach).
+  coach/             ← pure, no React: reads your recorded hands
+    replay.ts        · rebuilds the situation at each of your decisions from hand.actions
+    leaks.ts         · leak report: your stats per spot, split by opponent, vs a target band
+                       for that bot's style; a leak needs 10+ spots and a 90% Wilson interval
+                       outside the band
+    notes.ts         · hand-by-hand notes: preflop vs the study charts, postflop price vs
+                       estimated equity (NOTES_VERSION — bump it when the logic changes)
+    villain.ts       · what a bot holds when it bets: its preflop range from its line, each
+                       combo weighted by how often that bot bets that strength (an estimate)
+    strength.ts, styles.ts, charts.ts · hand tiers, bot style classes, reference charts
   data/
     lessons.ts       · the course content (modules → lessons)
   components/        ← all React
     App.tsx          · top-level tabs (Learn / Solver / Bots / Play)
     SolverView.tsx   · equity tool + charts + push/fold
-    PlayView.tsx     · table setup + live table + action bar + hand log
+    PlayView.tsx     · table setup + live table + action bar + hand log + one-line coach note
+    CoachView.tsx    · Coach tab: leaks, per-opponent table, hand review with notes
     LearnView.tsx    · course reader with progress tracking
     BotsView.tsx     · bot roster with stat bars
     Card.tsx, RangeGrid.tsx  · shared visual primitives
@@ -109,6 +121,8 @@ src/
 - `bots/preflop.test.ts` — Chen scores, percentiles, and that a nit's range is strictly tighter than a maniac's.
 - `game/holdem.test.ts` — chip conservation / side pots over many auto-played hands, and the
   incomplete-all-in re-opening rule (a short jam must not let a player who already acted re-raise).
+- `coach/coach.test.ts` — spot detection on scripted hands, leak thresholds, the villain model,
+  and an end-to-end run over auto-played hands.
 
 CI (`.github/workflows/ci.yml`) runs typecheck → test → build on every push/PR.
 

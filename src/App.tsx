@@ -8,12 +8,13 @@ import { DailyView } from './components/DailyView';
 import { useTheme } from './lib/useTheme';
 import { InstallButton } from './components/InstallButton';
 import { StatsView } from './components/StatsView';
+import { CoachView } from './components/CoachView';
 import { StudyView } from './components/StudyView';
 import { ProfileGate } from './components/ProfileGate';
 import { activateProfile, getActiveProfileId, initProfileScope, listProfiles } from './lib/profiles';
 import { Cloud, useCloud } from './lib/useCloud';
 
-type Tab = 'daily' | 'learn' | 'study' | 'drills' | 'solver' | 'bots' | 'play' | 'stats';
+type Tab = 'daily' | 'learn' | 'study' | 'drills' | 'solver' | 'bots' | 'play' | 'coach' | 'stats';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'daily', label: 'Daily' },
@@ -23,6 +24,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'solver', label: 'Solver' },
   { id: 'bots', label: 'Bots' },
   { id: 'play', label: 'Play' },
+  { id: 'coach', label: 'Coach' },
   { id: 'stats', label: 'Stats' },
 ];
 
@@ -150,6 +152,7 @@ function Trainer({
         {tab === 'solver' && <SolverView />}
         {tab === 'bots' && <BotsView onPlay={goPlay} />}
         {tab === 'play' && <PlayView initialBotId={playBot} />}
+        {tab === 'coach' && <CoachView onPlay={() => setTab('play')} />}
         {tab === 'stats' && <StatsView />}
       </main>
 

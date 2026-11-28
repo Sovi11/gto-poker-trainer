@@ -1,4 +1,5 @@
 import { Card } from '../engine/cards';
+import type { ActionEvent, HoldemHand } from '../game/holdem';
 import { readProfile, writeProfile } from './profiles';
 
 // Every hand played against the bots is recorded for the active profile, so
@@ -23,6 +24,51 @@ export interface HandRecord {
   log: { text: string; kind: string }[];
   starred: boolean;
   note?: string;
+  // --- Structured record for the coach. Hands recorded before the coach
+  // existed have none of these and are simply skipped by it. ---
+  /** Bot id in each seat; null is you. */
+  seats?: (string | null)[];
+  heroSeat?: number;
+  button?: number;
+  /** Every betting action, in order (see ActionEvent). */
+  actions?: ActionEvent[];
+  /** Hole cards of the players still in at showdown, by seat (null = folded). */
+  shown?: ([Card, Card] | null)[];
+  /** Coach notes, computed once when the hand finished (see coach/notes). */
+  coach?: { v: number; notes: { i: number; level: 'good' | 'info' | 'warn' | 'mistake'; text: string }[] };
+}
+
+/** Build the record for a finished hand. `seats` gives the bot id per seat (null for you). */
+export function recordFromHand(
+  hand: HoldemHand,
+  seats: (string | null)[],
+  heroStart: number,
+): Omit<HandRecord, 'id' | 'starred'> {
+  const heroSeat = hand.players.findIndex((p) => p.isHuman);
+  const hero = hand.players[heroSeat];
+  const sawShowdown = hand.players.filter((p) => !p.folded).length > 1;
+  return {
+    ts: Date.now(),
+    hole: hero.hole ?? [0, 0],
+    board: [...hand.board],
+    bots: seats.filter((s): s is string => s !== null),
+    net: hero.stack - heroStart,
+    bigBlind: hand.bigBlind,
+    invested: hero.totalCommitted,
+    sawShowdown,
+    won: hand.winners.includes(heroSeat),
+    log: hand.log.map((l) => ({ text: l.text, kind: l.kind })),
+    seats: [...seats],
+    heroSeat,
+    button: hand.buttonIndex,
+    actions: hand.actions.map((a) => ({ ...a })),
+    shown: sawShowdown ? hand.players.map((p) => (!p.folded && p.hole ? [p.hole[0], p.hole[1]] : null)) : undefined,
+  };
+}
+
+/** Attach coach notes to a stored hand. */
+export function setCoachNotes(id: string, coach: NonNullable<HandRecord['coach']>): void {
+  saveHands(loadHands().map((h) => (h.id === id ? { ...h, coach } : h)));
 }
 
 const KEY = 'play.hands';
