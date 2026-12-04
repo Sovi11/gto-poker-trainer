@@ -57,6 +57,11 @@ Sit at a Texas Hold'em table against 1–5 bots of your choice. Full betting (bl
 all-ins, side pots, showdown), bet-sizing presets, a live hand log, and auto-rebuy so you can
 grind uninterrupted.
 
+Or go heads-up against **ALLIN**, the bot built on this engine for the Chipzen AI poker arena, in
+its three public builds (tags `allin-original`, `allin-hybrid`, `allin-v2`). It runs entirely in
+your browser. Link straight to a table with `?play=allin-v2` (or `allin-hybrid`, `allin-original`):
+https://sovi11.github.io/gto-poker-trainer/?play=allin-v2
+
 ## Getting started
 
 ```bash

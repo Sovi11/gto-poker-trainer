@@ -3,7 +3,7 @@ import { cardToString } from '../engine/cards';
 import { handVsRandomEquity } from '../engine/equity';
 import { describeScore, evaluateBest } from '../engine/evaluator';
 import { handClassOf } from '../bots/preflopStrength';
-import { botById, BOTS } from '../bots/personalities';
+import { ALL_OPPONENTS, botById } from '../bots/personalities';
 import {
   HandRecord,
   clearHands,
@@ -126,7 +126,7 @@ function Curve({ points }: { points: number[] }) {
 function ByBot({ hands }: { hands: HandRecord[] }) {
   const [headsUp, setHeadsUp] = useState(false);
   const table = useMemo(() => statsByBot(hands, headsUp), [hands, headsUp]);
-  const rows = BOTS.map((b) => ({ bot: b, s: table[b.id] })).filter((r) => r.s && r.s.hands > 0);
+  const rows = ALL_OPPONENTS.map((b) => ({ bot: b, s: table[b.id] })).filter((r) => r.s && r.s.hands > 0);
 
   return (
     <div className="panel">

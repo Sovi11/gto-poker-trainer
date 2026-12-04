@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { botById, BOTS } from '../bots/personalities';
+import { ALL_OPPONENTS, botById } from '../bots/personalities';
+import { isAllinId } from '../allin/versions';
 import { cardToString } from '../engine/cards';
 import { HandRecord, loadHands, setCoachNotes } from '../lib/handHistory';
 import { adviceFor, coachReport, LEAK_SPOTS, MIN_SPOTS, StatLine } from '../coach/leaks';
@@ -174,7 +175,7 @@ function Leaks({ lines, watch, onReview }: { lines: StatLine[]; watch: StatLine[
 }
 
 function Opponents({ report, onReview }: { report: ReturnType<typeof coachReport>; onReview: (l: StatLine) => void }) {
-  const ids = BOTS.map((b) => b.id).filter((id) => report.byBot[id]);
+  const ids = ALL_OPPONENTS.map((b) => b.id).filter((id) => report.byBot[id]);
   const [pick, setPick] = useState<string>('table');
   const lines = pick === 'table' ? report.table : report.byBot[pick] ?? [];
   const bot = pick === 'table' ? null : botById(pick);
@@ -187,7 +188,7 @@ function Opponents({ report, onReview }: { report: ReturnType<typeof coachReport
         </button>
         {ids.map((id) => (
           <button key={id} className={`opp-pill ${pick === id ? 'on' : ''}`} onClick={() => setPick(id)}>
-            {botById(id).avatar} {botById(id).name.split(' ')[0]}
+            {botById(id).avatar} {isAllinId(id) ? botById(id).name : botById(id).name.split(' ')[0]}
           </button>
         ))}
       </div>

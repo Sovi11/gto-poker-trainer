@@ -13,6 +13,7 @@ import { StudyView } from './components/StudyView';
 import { ProfileGate } from './components/ProfileGate';
 import { activateProfile, getActiveProfileId, initProfileScope, listProfiles } from './lib/profiles';
 import { Cloud, useCloud } from './lib/useCloud';
+import { playLinkTarget } from './lib/deepLink';
 
 type Tab = 'daily' | 'learn' | 'study' | 'drills' | 'solver' | 'bots' | 'play' | 'coach' | 'stats';
 
@@ -96,11 +97,13 @@ function Trainer({
   onSwitch: () => void;
   onRemoteApplied: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>('daily');
+  // `?play=allin-v2` (see lib/deepLink) lands on Play with that opponent picked.
+  const [linkedBot] = useState(() => playLinkTarget(window.location.search));
+  const [tab, setTab] = useState<Tab>(linkedBot ? 'play' : 'daily');
   const me = useMemo(() => listProfiles().find((p) => p.id === getActiveProfileId()), []);
   const { theme, toggle } = useTheme();
   const cloud = useCloud(profileId, onRemoteApplied);
-  const [playBot, setPlayBot] = useState<string | null>(null);
+  const [playBot, setPlayBot] = useState<string | null>(linkedBot);
 
   const goPlay = (botId: string) => {
     setPlayBot(botId);

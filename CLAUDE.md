@@ -76,6 +76,14 @@ src/
     villain.ts       · what a bot holds when it bets: its preflop range from its line, each
                        combo weighted by how often that bot bets that strength (an estimate)
     strength.ts, styles.ts, charts.ts · hand tiers, bot style classes, reference charts
+  allin/             ← ALLIN, the Chipzen arena bot, ported from the public tags allin-original,
+                       allin-hybrid and allin-v2 (src/arena/ there). Heads-up only.
+    bot.ts           · the strategy; one class, the three builds are option switches (versions.ts)
+    ranges.ts, equity.ts, river.ts, evaluate.ts · range beliefs, Monte Carlo equity, river CFR
+    preflop-model.ts · CFR+ jam/fold policies + class equities, from models/preflop.json, which is
+                       the tag's file losslessly repacked by scripts/pack-allin-preflop.mjs
+    table.ts         · HandFeed: drives a HoldemHand and turns it into the bot's protocol messages
+    opponent.ts      · what PlayView holds; lazy-loads the strategy chunk (seat.ts) on first use
   data/
     lessons.ts       · the course content (modules → lessons)
   components/        ← all React
@@ -123,6 +131,9 @@ src/
   incomplete-all-in re-opening rule (a short jam must not let a player who already acted re-raise).
 - `coach/coach.test.ts` — spot detection on scripted hands, leak thresholds, the villain model,
   and an end-to-end run over auto-played hands.
+- `allin/allin.test.ts` — ALLIN bot-vs-bot and bot-vs-random sessions at the Play table's blinds
+  (every action legal, chips conserved), the per-version switches, and the decoded preflop model.
+- `lib/deepLink.test.ts` — the `?play=<bot id>` deep link (e.g. `?play=allin-v2`).
 
 CI (`.github/workflows/ci.yml`) runs typecheck → test → build on every push/PR.
 

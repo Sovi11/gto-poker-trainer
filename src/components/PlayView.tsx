@@ -4,10 +4,15 @@ import { BOTS, botById } from '../bots/personalities';
 import { CardRow } from './Card';
 import { recordFromHand, recordHand } from '../lib/handHistory';
 import { CoachNote, handNotes, NOTES_VERSION, rankNotes } from '../coach/notes';
+import { ALLIN_VERSIONS, AllinId, isAllinId } from '../allin/versions';
+import { AllinOpponent } from '../allin/opponent';
+import { HandFeed, toEngineAction } from '../allin/table';
 
 const START_STACK = 1000;
 const SB = 5;
 const BB = 10;
+/** Pause before a bot's action lands, so you can follow the hand. */
+const BOT_DELAY_MS = 650;
 
 interface SeatConfig {
   id: string;
@@ -44,10 +49,13 @@ function TableSetup({
   setSelected: (s: string[]) => void;
   onStart: () => void;
 }) {
+  const headsUp = selected.some(isAllinId);
   const toggle = (id: string) => {
     if (selected.includes(id)) setSelected(selected.filter((x) => x !== id));
+    else if (headsUp) setSelected([id]); // ALLIN only plays heads-up, so it leaves the table
     else if (selected.length < 5) setSelected([...selected, id]);
   };
+  const pickAllin = (id: AllinId) => setSelected(selected.includes(id) ? [] : [id]);
   return (
     <div className="view">
       <div className="panel">
@@ -66,6 +74,23 @@ function TableSetup({
               <span className="bot-avatar">{b.avatar}</span>
               <span className="bot-pick-name">{b.name}</span>
               <span className="bot-arch">{b.archetype}</span>
+            </button>
+          ))}
+        </div>
+        <h3 className="allin-head">Or go heads-up against ALLIN</h3>
+        <p className="muted small">
+          The bot built on this trainer's engine for the Chipzen AI poker arena, in its three public builds. It reads
+          your range from your actions and solves the river with CFR, all in your browser.
+        </p>
+        <div className="bot-pick-grid allin-grid">
+          {ALLIN_VERSIONS.map((v) => (
+            <button
+              key={v.id}
+              className={`bot-pick allin-pick ${selected.includes(v.id) ? 'on' : ''}`}
+              onClick={() => pickAllin(v.id)}
+            >
+              <span className="bot-pick-name">{v.label}</span>
+              <span className="allin-desc">{v.description}</span>
             </button>
           ))}
         </div>
@@ -93,6 +118,20 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
   const [, setTick] = useState(0);
   const [handNum, setHandNum] = useState(0);
   const [raiseTo, setRaiseTo] = useState(BB * 3);
+  // Heads-up against ALLIN: the bot sits in seat 1 and must see every action,
+  // so actions go through a HandFeed. Its decisions are async (lazy-loaded).
+  const allinId = botIds.length === 1 && isAllinId(botIds[0]) ? botIds[0] : null;
+  const [allin] = useState(() => (allinId ? new AllinOpponent(allinId, 1, BB) : null));
+  const feedRef = useRef<HandFeed | null>(null);
+  const handNoRef = useRef(0);
+  const thinkingRef = useRef<{ hand: HoldemHand; at: number } | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const rerender = () => setTick((t) => t + 1);
 
@@ -115,7 +154,12 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
     heroStartRef.current = seatsRef.current[0].stack;
     recordedRef.current = false;
     setNotes(null);
-    handRef.current = new HoldemHand(cfg);
+    const hand = new HoldemHand(cfg);
+    handRef.current = hand;
+    if (allin) {
+      feedRef.current = new HandFeed(hand, ++handNoRef.current, cfg.players.map((p) => p.stack));
+      allin.send(feedRef.current.roundStart());
+    }
     setHandNum((n) => n + 1);
     rerender();
   };
@@ -149,10 +193,35 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
       return;
     }
     if (!hand.isHumanTurn()) {
+      const feed = feedRef.current;
+      if (allin && feed?.hand === hand) {
+        // One request per decision; re-renders while it thinks must not ask again.
+        const at = hand.actions.length;
+        if (thinkingRef.current?.hand === hand && thinkingRef.current.at === at) return;
+        thinkingRef.current = { hand, at };
+        const state = feed.state();
+        const asked = Date.now();
+        allin
+          .decide(state)
+          .then((d) => d.action)
+          .catch((err) => {
+            console.error('ALLIN could not decide; checking or folding instead.', err);
+            return { action: 'fold' as const };
+          })
+          .then((action) => {
+            setTimeout(() => {
+              if (!mountedRef.current || handRef.current !== hand || hand.finished || hand.actions.length !== at) return;
+              const e = toEngineAction(state, action);
+              for (const ev of feed.act(e.kind, e.amount)) allin.send(ev);
+              rerender();
+            }, Math.max(0, BOT_DELAY_MS - (Date.now() - asked)));
+          });
+        return;
+      }
       const t = setTimeout(() => {
         hand.stepBot();
         rerender();
-      }, 650);
+      }, BOT_DELAY_MS);
       return () => clearTimeout(t);
     }
   });
@@ -172,7 +241,9 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
   const showdown = hand.finished;
 
   const doAct = (kind: 'fold' | 'check' | 'call' | 'raise', amt?: number) => {
-    hand.act(kind, amt);
+    const feed = feedRef.current;
+    if (allin && feed?.hand === hand) for (const ev of feed.act(kind, amt)) allin.send(ev);
+    else hand.act(kind, amt);
     rerender();
   };
 
@@ -186,6 +257,7 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
       <div className="table-bar">
         <span>
           Hand #{handNum} · Blinds {SB}/{BB}
+          {allinId && <> · Heads-up vs {botById(allinId).name}</>}
         </span>
         <span>Pot: {hand.pot}</span>
         <button className="link-btn" onClick={onQuit}>

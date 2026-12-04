@@ -1,5 +1,6 @@
 // Bot personalities. Each is a named opponent with a parameter profile that
 // drives the decision engine. Parameters are 0..1 unless noted.
+import { ALLIN_PROFILES } from '../allin/versions';
 
 export interface BotProfile {
   id: string;
@@ -102,6 +103,9 @@ export const BOTS: BotProfile[] = [
   },
 ];
 
+/** Everyone you can sit against: the personalities, then the ALLIN arena builds (heads-up only, own engine). */
+export const ALL_OPPONENTS: BotProfile[] = [...BOTS, ...ALLIN_PROFILES];
+
 export function botById(id: string): BotProfile {
-  return BOTS.find((b) => b.id === id) ?? BOTS[3];
+  return ALL_OPPONENTS.find((b) => b.id === id) ?? BOTS[3];
 }
