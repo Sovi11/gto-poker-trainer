@@ -21,7 +21,8 @@ describe('bet sizing', () => {
     expect(potFraction(123, s)).toBe(1);
     expect(defaultSize(s)).toBe(108); // 4x with a caller in between
     expect(presets(s)).toEqual([
-      { label: '2.5×', to: 68 }, { label: '3×', to: 81 }, { label: '4×', to: 108 }, { label: 'Pot', to: 123 }, { label: 'All-in', to: 1000 },
+      { key: '1', label: '2.5×', to: 68 }, { key: '2', label: '3×', to: 81 }, { key: '3', label: '4×', to: 108 },
+      { key: '4', label: 'Pot', to: 123 }, { key: '5', label: 'All-in', to: 1000 },
     ]);
   });
 
@@ -40,7 +41,8 @@ describe('bet sizing', () => {
     hand.act('check');
     const s = spotFor(hand);
     expect([s.pot, s.currentBet, s.callers]).toEqual([20, 0, 0]);
-    expect(presets(s).map((p) => [p.label, p.to])).toEqual([['½', 10], ['¾', 15], ['Pot', 20], ['All-in', 990]]); // a third is under the minimum
+    // A third is under the minimum. The others keep their keys, so 4 is still pot and not all-in.
+    expect(presets(s).map((p) => [p.key, p.label, p.to])).toEqual([['2', '½', 10], ['3', '¾', 15], ['4', 'Pot', 20], ['5', 'All-in', 990]]);
     expect(defaultSize(s)).toBe(10);
   });
 
@@ -67,6 +69,8 @@ describe('bet sizing', () => {
       });
       for (let guard = 0; !hand.finished && guard < 60; guard++) {
         const legal = hand.legalActions(), s = spotFor(hand), sizes = presets(s);
+        expect(sizes.filter((p) => p.key === '5').map((p) => p.label)).toEqual(['All-in']);
+        expect(sizes.filter((p) => p.label === 'Pot').every((p) => p.key === '4')).toBe(true);
         for (const p of [...sizes, { to: defaultSize(s) }]) {
           expect(p.to).toBeGreaterThanOrEqual(legal.minRaiseTo);
           expect(p.to).toBeLessThanOrEqual(legal.maxRaiseTo);

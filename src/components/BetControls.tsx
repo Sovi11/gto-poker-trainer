@@ -39,7 +39,10 @@ export function BetControls({ hand, onAct }: { hand: HoldemHand; onAct: (kind: T
     if (k === 'f' && legal.canFold) onAct('fold');
     else if (k === 'c') passive();
     else if (k === 'r' && legal.canRaise) raise();
-    else if (sizable && /^[1-9]$/.test(k) && sizes[Number(k) - 1]) choose(sizes[Number(k) - 1].to);
+    else if (sizable) {
+      const picked = sizes.find((p) => p.key === k);
+      if (picked) choose(picked.to);
+    }
   };
   useEffect(() => {
     const on = (e: KeyboardEvent) => keys.current(e);
@@ -78,7 +81,7 @@ export function BetControls({ hand, onAct }: { hand: HoldemHand; onAct: (kind: T
           <div className="raise-presets" role="group" aria-label="Quick sizes">
             {sizes.map((p) => (
               <button key={p.label} className={p.to === size ? 'on' : ''} title={`${p.to} chips`} onClick={() => choose(p.to)}>
-                {p.label}
+                {p.label} <kbd>{p.key}</kbd>
               </button>
             ))}
           </div>
