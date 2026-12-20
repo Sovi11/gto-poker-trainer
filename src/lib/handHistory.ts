@@ -1,5 +1,5 @@
 import { Card } from '../engine/cards';
-import type { ActionEvent, HoldemHand } from '../game/holdem';
+import type { ActionEvent, HoldemHand, PotResult } from '../game/holdem';
 import { readProfile, writeProfile } from './profiles';
 
 // Every hand played against the bots is recorded for the active profile, so
@@ -34,6 +34,10 @@ export interface HandRecord {
   actions?: ActionEvent[];
   /** Hole cards of the players still in at showdown, by seat (null = folded). */
   shown?: ([Card, Card] | null)[];
+  /** Who took each pot (hands recorded before 20 Dec 2026 have none). */
+  results?: PotResult[];
+  /** The table session this hand belongs to (see lib/ledger). */
+  session?: string;
   /** Coach notes, computed once when the hand finished (see coach/notes). */
   coach?: { v: number; notes: { i: number; level: 'good' | 'info' | 'warn' | 'mistake'; text: string }[] };
 }
@@ -62,6 +66,7 @@ export function recordFromHand(
     heroSeat,
     button: hand.buttonIndex,
     actions: hand.actions.map((a) => ({ ...a })),
+    results: hand.results.map((r) => ({ ...r })),
     shown: sawShowdown ? hand.players.map((p) => (!p.folded && p.hole ? [p.hole[0], p.hole[1]] : null)) : undefined,
   };
 }

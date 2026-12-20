@@ -56,6 +56,8 @@ src/
   lib/
     storage.ts       · versioned, corruption-proof localStorage helpers
     usePersistentState.ts · useState that survives reloads (JSON-serializable values)
+    ledger.ts        · buy-ins, rebuys and net per player, one session per sit-down (play.sessions)
+    handText.ts      · plain-text hand logs for copy / download
   bots/
     personalities.ts · the 6 bots and their numeric profiles (tightness, aggression, …)
     preflopStrength.ts · Chen-formula starting-hand percentiles + top-X% range builder
@@ -66,6 +68,9 @@ src/
     holdem.ts        · HoldemHand — full betting state machine (blinds, streets, side pots,
                        showdown). Bots are driven via hand.stepBot(). Every action is also
                        recorded as a structured ActionEvent in hand.actions (for the coach).
+                       hand.results lists each pot and who took it; an uncalled bet is handed
+                       back first, so it never counts as a pot anyone won.
+    sizing.ts        · quick bet sizes, the default size, and the break-even prices shown at the table
   coach/             ← pure, no React: reads your recorded hands
     replay.ts        · rebuilds the situation at each of your decisions from hand.actions
     leaks.ts         · leak report: your stats per spot, split by opponent, vs a target band
@@ -89,7 +94,9 @@ src/
   components/        ← all React
     App.tsx          · top-level tabs (Learn / Solver / Bots / Play)
     SolverView.tsx   · equity tool + charts + push/fold
-    PlayView.tsx     · table setup + live table + action bar + hand log + one-line coach note
+    PlayView.tsx     · table setup + live table + result line + one-line coach note
+    BetControls.tsx  · your buttons for one decision: sizes, typed amount, keys (F/C/R/1-5), odds
+    TableRecords.tsx · under the table: this hand, the session's hand log, the ledger
     CoachView.tsx    · Coach tab: leaks, per-opponent table, hand review with notes
     LearnView.tsx    · course reader with progress tracking
     BotsView.tsx     · bot roster with stat bars

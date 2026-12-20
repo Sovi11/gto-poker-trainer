@@ -3107,3 +3107,97 @@ button.status-chip { cursor: pointer; }
   .coach-why { display: none; }
   .coach-table .status-chip { padding: 2px 6px; font-size: 10px; }
 }
+
+/* ---------- Play table: bet controls, result, log and ledger ---------- */
+.action-bar kbd,
+.act kbd {
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  opacity: 0.75;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-left: 6px;
+}
+
+.bet-bar { flex-direction: column; align-items: stretch; gap: 12px; }
+.bet-main { display: flex; gap: 10px; flex-wrap: wrap; }
+.bet-main .act { min-width: 120px; font-variant-numeric: tabular-nums; }
+.bet-size { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bet-size input[type='range'] { flex: 1 1 160px; min-width: 120px; accent-color: var(--gold); }
+.raise-presets button { padding: 8px 11px; font-size: 13px; }
+.raise-presets button:hover { border-color: var(--gold); }
+.raise-presets button.on { border-color: var(--gold); color: var(--gold); }
+.bet-units { font-variant-numeric: tabular-nums; min-width: 116px; }
+
+.bet-stepper { display: flex; }
+.bet-stepper button,
+.bet-stepper input {
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  height: 36px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.bet-stepper button { width: 34px; cursor: pointer; background: var(--panel-2); }
+.bet-stepper button:first-child { border-radius: 8px 0 0 8px; }
+.bet-stepper button:last-child { border-radius: 0 8px 8px 0; }
+.bet-stepper button:disabled { opacity: 0.4; cursor: default; }
+.bet-stepper input { width: 68px; text-align: center; border-left: none; border-right: none; border-radius: 0; font-variant-numeric: tabular-nums; }
+
+.bet-odds { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); }
+.bet-odds b { color: var(--text); }
+.odds-toggle { background: none; border: none; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 12px; margin-left: auto; white-space: nowrap; }
+
+.seat.side-winner { border-color: var(--teal); }
+.seat-made { color: #c9d8cf; font-size: 11px; line-height: 1.25; margin-top: 4px; text-align: center; }
+.win-badge {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: -24px;
+  background: var(--green-bright);
+  color: #08120c;
+  font-size: 12px;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 2px 11px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.win-badge.side { background: var(--teal); }
+.seat-hero .win-badge { bottom: auto; top: -26px; }
+
+.result-bar { justify-content: space-between; gap: 18px; }
+.result-pots { display: flex; flex-direction: column; gap: 4px; flex: 1 1 280px; }
+.result-net { font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: 6px; }
+
+.table-records .log-lines { margin-top: 12px; max-height: 320px; }
+.log-line.you { font-weight: 700; }
+.log-line.street { white-space: pre-wrap; }
+.records-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.records-tools { display: flex; align-items: center; gap: 8px; }
+.records-tools .link-btn { padding: 6px 12px; font-size: 13px; }
+.hand-summary.log-summary { display: flex; align-items: center; gap: 12px; }
+.log-winner { flex: 1; text-align: left; color: var(--muted); }
+.table-scroll { overflow-x: auto; }
+.ledger .bot-avatar { font-size: 18px; }
+.ledger tr.you td { font-weight: 700; }
+.ledger td, .ledger th { white-space: nowrap; }
+
+@media (hover: none), (max-width: 520px) {
+  .action-bar kbd, .act kbd { display: none; } /* no keyboard to press */
+}
+@media (max-width: 520px) {
+  .bet-main { flex-wrap: nowrap; gap: 8px; }
+  .bet-main .act { flex: 1 1 0; min-width: 0; padding: 12px 6px; }
+  .raise-presets { flex-wrap: wrap; }
+  .ledger { font-size: 13px; }
+  .ledger td, .ledger th { padding-left: 5px; padding-right: 5px; }
+  .ledger th { letter-spacing: 0; font-size: 11px; }
+  .ledger td:first-child { white-space: normal; }
+  .ledger .in-bb { display: none; }
+  .log-winner { font-size: 12px; }
+}

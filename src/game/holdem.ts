@@ -1,5 +1,5 @@
 import { Card, fullDeck, shuffle, mulberry32 } from '../engine/cards';
-import { evaluateBest } from '../engine/evaluator';
+import { describeHand, evaluateBest } from '../engine/evaluator';
 import { Action, DecisionContext, decide } from '../bots/decision';
 import { BotProfile } from '../bots/personalities';
 import { Position } from '../gto/ranges';
@@ -54,6 +54,18 @@ export interface ActionEvent {
   stack: number;
 }
 
+/** One pot and who took it. A hand has a main pot, plus a side pot for each short all-in. */
+export interface PotResult {
+  label: string; // "Pot", "Main pot", "Side pot", "Side pot 2"…
+  amount: number;
+  /** Seats that took it. More than one means the pot was split. */
+  winners: number[];
+  /** Chips each of `winners` got, in the same order. */
+  shares: number[];
+  /** The winning hand in words, or null when everyone else had folded. */
+  hand: string | null;
+}
+
 /** Coarse table position of seat `idx` at an `n`-handed table with the button on `button`. */
 export function tablePosition(idx: number, n: number, button: number): Position {
   if (n === 2) return idx === button ? 'SB' : 'BB';
@@ -85,7 +97,10 @@ export class HoldemHand {
   /** Every betting action this hand, in order. */
   actions: ActionEvent[] = [];
   finished = false;
+  /** Every seat that won a pot (not a seat that only got its own uncalled bet back). */
   winners: number[] = [];
+  /** Who took each pot, main pot first. Empty until the hand is over. */
+  results: PotResult[] = [];
   private rng: () => number;
 
   constructor(cfg: HandConfig) {
@@ -162,7 +177,7 @@ export class HoldemHand {
     p.totalCommitted += post;
     this.pot += post;
     if (p.stack === 0) p.allIn = true;
-    this.log.push({ text: `${p.name} posts ${label} ${post}.`, kind: 'action' });
+    this.log.push({ text: `${p.name} ${verb(p, 'post')} ${label} ${post}.`, kind: 'action' });
   }
 
   get currentPlayer(): Player | null {
@@ -210,16 +225,16 @@ export class HoldemHand {
     if (kind === 'fold') {
       p.folded = true;
       p.lastAction = 'FOLD';
-      this.log.push({ text: `${p.name} folds.`, kind: 'action' });
+      this.log.push({ text: `${p.name} ${verb(p, 'fold')}.`, kind: 'action' });
     } else if (kind === 'check') {
       p.lastAction = 'CHECK';
-      this.log.push({ text: `${p.name} checks.`, kind: 'action' });
+      this.log.push({ text: `${p.name} ${verb(p, 'check')}.`, kind: 'action' });
     } else if (kind === 'call') {
       const amt = Math.min(toCall, p.stack);
       this.commit(p, amt);
       event.amount = amt;
       p.lastAction = `CALL ${amt}`;
-      this.log.push({ text: `${p.name} calls ${amt}.`, kind: 'action' });
+      this.log.push({ text: `${p.name} ${verb(p, 'call')} ${amt}.`, kind: 'action' });
     } else if (kind === 'raise') {
       const target = Math.max(raiseTo ?? this.currentBet + this.minRaise, this.currentBet + this.minRaise);
       const capped = Math.min(target, p.committed + p.stack);
@@ -233,10 +248,11 @@ export class HoldemHand {
         p.lastAction = 'ALL-IN';
         event.kind = 'call';
         event.amount = add;
-        this.log.push({ text: `${p.name} calls ${add} and is all-in.`, kind: 'action' });
+        this.log.push({ text: `${p.name} ${verb(p, 'call')} ${add} and ${p.isHuman ? 'are' : 'is'} all-in.`, kind: 'action' });
       } else {
         event.amount = capped;
         const fullRaise = raiseIncrement >= this.minRaise;
+        const opening = this.currentBet === 0; // before the flop the blinds are a bet, so it is a raise
         this.currentBet = capped;
         this.lastAggressor = idx;
         if (fullRaise) {
@@ -255,10 +271,10 @@ export class HoldemHand {
             q.mayRaise = false;
           }
         }
-        const verb = toCall <= 0 ? 'bets' : 'raises to';
-        const allInTag = p.allIn ? ' and is all-in' : '';
-        p.lastAction = p.allIn ? 'ALL-IN' : `${toCall <= 0 ? 'BET' : 'RAISE'} ${capped}`;
-        this.log.push({ text: `${p.name} ${verb} ${capped}${allInTag}.`, kind: 'action' });
+        const what = opening ? verb(p, 'bet') : `${verb(p, 'raise')} to`;
+        const allInTag = p.allIn ? ` and ${p.isHuman ? 'are' : 'is'} all-in` : '';
+        p.lastAction = p.allIn ? 'ALL-IN' : `${opening ? 'BET' : 'RAISE'} ${capped}`;
+        this.log.push({ text: `${p.name} ${what} ${capped}${allInTag}.`, kind: 'action' });
       }
     }
 
@@ -332,15 +348,15 @@ export class HoldemHand {
     if (this.street === 'preflop') {
       this.street = 'flop';
       this.board.push(this.deck[this.deckIndex++], this.deck[this.deckIndex++], this.deck[this.deckIndex++]);
-      this.log.push({ text: `--- FLOP --- ${this.boardStr()}`, kind: 'street' });
+      this.log.push({ text: `FLOP  ${this.boardStr()}  (pot ${this.pot})`, kind: 'street' });
     } else if (this.street === 'flop') {
       this.street = 'turn';
       this.board.push(this.deck[this.deckIndex++]);
-      this.log.push({ text: `--- TURN --- ${this.boardStr()}`, kind: 'street' });
+      this.log.push({ text: `TURN  ${this.boardStr()}  (pot ${this.pot})`, kind: 'street' });
     } else if (this.street === 'turn') {
       this.street = 'river';
       this.board.push(this.deck[this.deckIndex++]);
-      this.log.push({ text: `--- RIVER --- ${this.boardStr()}`, kind: 'street' });
+      this.log.push({ text: `RIVER  ${this.boardStr()}  (pot ${this.pot})`, kind: 'street' });
     } else if (this.street === 'river') {
       this.finishHand();
       return;
@@ -371,69 +387,72 @@ export class HoldemHand {
 
   private finishHand(): void {
     this.street = 'showdown';
+    this.returnUncalled();
     const contenders = this.inHand();
-
     if (contenders.length === 1) {
-      const w = contenders[0];
-      w.stack += this.pot;
-      this.winners = [this.players.indexOf(w)];
-      this.log.push({ text: `${w.name} wins ${this.pot} (everyone folded).`, kind: 'result' });
-      this.pot = 0;
-      this.finished = true;
-      this.toActIndex = -1;
-      return;
+      this.pay('Pot', this.pot, [contenders[0]], null);
+    } else {
+      this.awardPots(contenders);
     }
-
-    // Showdown: build side pots and award.
-    this.awardPots(contenders);
+    this.winners = Array.from(new Set(this.results.flatMap((r) => r.winners)));
+    this.pot = 0;
     this.finished = true;
     this.toActIndex = -1;
   }
 
+  // The part of the biggest bet that nobody matched was never at risk: it goes
+  // back to the bettor and is not a pot anyone won.
+  private returnUncalled(): void {
+    const byChips = this.players.slice().sort((a, b) => b.totalCommitted - a.totalCommitted);
+    const [top, next] = byChips;
+    const extra = top.totalCommitted - (next?.totalCommitted ?? 0);
+    if (extra <= 0 || top.folded) return;
+    top.stack += extra;
+    top.totalCommitted -= extra;
+    top.committed = Math.max(0, top.committed - extra);
+    this.pot -= extra;
+    this.log.push({ text: `Uncalled ${extra} goes back to ${top.isHuman ? 'you' : top.name}.`, kind: 'info' });
+  }
+
   private awardPots(contenders: Player[]): void {
-    // Evaluate each contender.
     const scores = new Map<Player, number>();
-    for (const p of contenders) {
-      const cards = [p.hole![0], p.hole![1], ...this.board];
-      scores.set(p, evaluateBest(cards));
-    }
+    for (const p of contenders) scores.set(p, evaluateBest([p.hole![0], p.hole![1], ...this.board]));
 
-    // Build side pots from totalCommitted across ALL players (folded chips count).
-    const all = this.players.slice();
-    const levels = Array.from(new Set(all.map((p) => p.totalCommitted).filter((x) => x > 0))).sort((a, b) => a - b);
-
+    // Slice the chips at every all-in amount (folded chips count), then merge
+    // slices the same players are fighting for: each is one real pot.
+    const levels = Array.from(new Set(this.players.map((p) => p.totalCommitted).filter((x) => x > 0))).sort((a, b) => a - b);
+    const pots: { amount: number; eligible: Player[] }[] = [];
     let prev = 0;
-    const awardedWinners = new Set<number>();
     for (const level of levels) {
-      let potPart = 0;
-      for (const p of all) {
-        const contrib = Math.min(p.totalCommitted, level) - Math.min(p.totalCommitted, prev);
-        potPart += contrib;
-      }
-      // eligible = contenders who committed at least this level
+      const amount = this.players.reduce((sum, p) => sum + Math.min(p.totalCommitted, level) - Math.min(p.totalCommitted, prev), 0);
       const eligible = contenders.filter((p) => p.totalCommitted >= level);
-      if (eligible.length && potPart > 0) {
-        let best = -1;
-        for (const p of eligible) best = Math.max(best, scores.get(p)!);
-        const winners = eligible.filter((p) => scores.get(p) === best);
-        const share = Math.floor(potPart / winners.length);
-        let remainder = potPart - share * winners.length;
-        for (const w of winners) {
-          let amt = share;
-          if (remainder > 0) {
-            amt += 1;
-            remainder--;
-          }
-          w.stack += amt;
-          awardedWinners.add(this.players.indexOf(w));
-        }
-        const names = winners.map((w) => w.name).join(', ');
-        this.log.push({ text: `${names} win ${potPart} at showdown.`, kind: 'result' });
-      }
+      const last = pots[pots.length - 1];
+      if (last && (eligible.length === 0 || eligible.length === last.eligible.length)) last.amount += amount;
+      else pots.push({ amount, eligible });
       prev = level;
     }
-    this.winners = Array.from(awardedWinners);
-    this.pot = 0;
+
+    pots.forEach(({ amount, eligible }, i) => {
+      const best = Math.max(...eligible.map((p) => scores.get(p)!));
+      const label = pots.length === 1 ? 'Pot' : i === 0 ? 'Main pot' : pots.length === 2 ? 'Side pot' : `Side pot ${i}`;
+      const winners = eligible.filter((p) => scores.get(p) === best);
+      this.pay(label, amount, winners, eligible.length > 1 ? describeHand(best) : null);
+    });
+  }
+
+  private pay(label: string, amount: number, winners: Player[], hand: string | null): void {
+    const base = Math.floor(amount / winners.length);
+    const odd = amount - base * winners.length; // odd chips go one each to the first winners
+    const shares = winners.map((w, i) => {
+      const share = base + (i < odd ? 1 : 0);
+      w.stack += share;
+      return share;
+    });
+    this.results.push({ label, amount, winners: winners.map((w) => this.players.indexOf(w)), shares, hand });
+    const names = joinNames(winners.map((w) => w.name));
+    const does = winners.length > 1 ? 'split' : verb(winners[0], 'win');
+    const pot = label === 'Pot' ? `${amount}` : `the ${label.toLowerCase()} of ${amount}`;
+    this.log.push({ text: `${names} ${does} ${pot}${hand ? ` with ${hand}` : ' (everyone else folded)'}.`, kind: 'result' });
   }
 
   // Drive the current bot to act. Returns the action taken, or null if it's a
@@ -473,6 +492,16 @@ export class HoldemHand {
   isHumanTurn(): boolean {
     return !this.finished && this.toActIndex >= 0 && this.players[this.toActIndex].isHuman;
   }
+}
+
+/** "A", "A and B", "A, B and C". */
+export function joinNames(names: string[]): string {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** "You call" but "Finn calls". */
+function verb(p: Player, word: string): string {
+  return p.isHuman ? word : `${word}s`;
 }
 
 function cardLabel(c: Card): string {

@@ -195,3 +195,32 @@ export function categoryOf(score: number): number {
 export function describeScore(score: number): string {
   return CATEGORY_NAMES[categoryOf(score)];
 }
+
+const RANK_NAMES = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'jack', 'queen', 'king', 'ace'];
+const plural = (r: number) => RANK_NAMES[r] + (RANK_NAMES[r] === 'six' ? 'es' : 's');
+
+/** The hand in words, e.g. "two pair, aces and queens" — enough to see why it won. */
+export function describeHand(score: number): string {
+  const t: number[] = [];
+  for (let i = 0, s = score; i < 5; i++, s = Math.floor(s / 13)) t.unshift(s % 13);
+  switch (categoryOf(score)) {
+    case CATEGORY.STRAIGHT_FLUSH:
+      return t[0] === 12 ? 'a royal flush' : `a straight flush to the ${RANK_NAMES[t[0]]}`;
+    case CATEGORY.QUADS:
+      return `four ${plural(t[0])}`;
+    case CATEGORY.FULL_HOUSE:
+      return `a full house, ${plural(t[0])} full of ${plural(t[1])}`;
+    case CATEGORY.FLUSH:
+      return `${t[0] === 12 || t[0] === 6 ? 'an' : 'a'} ${RANK_NAMES[t[0]]}-high flush`;
+    case CATEGORY.STRAIGHT:
+      return `a straight to the ${RANK_NAMES[t[0]]}`;
+    case CATEGORY.TRIPS:
+      return `three ${plural(t[0])}`;
+    case CATEGORY.TWO_PAIR:
+      return `two pair, ${plural(t[0])} and ${plural(t[1])}`;
+    case CATEGORY.PAIR:
+      return `a pair of ${plural(t[0])}, ${RANK_NAMES[t[1]]} kicker`;
+    default:
+      return `${RANK_NAMES[t[0]]} high`;
+  }
+}

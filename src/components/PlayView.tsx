@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { HoldemHand, HandConfig, Player } from '../game/holdem';
+import { HoldemHand, HandConfig, joinNames } from '../game/holdem';
 import { BOTS, botById } from '../bots/personalities';
 import { CardRow } from './Card';
+import { BetControls, TableAction } from './BetControls';
+import { TableRecords } from './TableRecords';
+import { describeHand, evaluateBest } from '../engine/evaluator';
 import { recordFromHand, recordHand } from '../lib/handHistory';
+import { inBlinds, signed } from '../lib/handText';
+import { afterHand, openSession, rebuy, saveSession, TableSession } from '../lib/ledger';
 import { CoachNote, handNotes, NOTES_VERSION, rankNotes } from '../coach/notes';
 import { ALLIN_VERSIONS, AllinId, isAllinId } from '../allin/versions';
 import { AllinOpponent } from '../allin/opponent';
@@ -61,8 +66,8 @@ function TableSetup({
       <div className="panel">
         <h2>Set up your table</h2>
         <p className="muted">
-          Pick 1–5 bots to sit with. Everyone starts with {START_STACK} chips, blinds {SB}/{BB}. Busted players auto-rebuy
-          so you can grind uninterrupted.
+          Pick 1–5 bots to sit with. Everyone starts with {START_STACK} chips, blinds {SB}/{BB}. Busted players rebuy
+          automatically, and the ledger under the table counts every buy-in.
         </p>
         <div className="bot-pick-grid">
           {BOTS.map((b) => (
@@ -117,7 +122,9 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
   const [notes, setNotes] = useState<CoachNote[] | null>(null);
   const [, setTick] = useState(0);
   const [handNum, setHandNum] = useState(0);
-  const [raiseTo, setRaiseTo] = useState(BB * 3);
+  // The ledger for this sit-down, and a count of hands saved so the log re-reads.
+  const [session, setSession] = useState<TableSession>(() => openSession(seatsRef.current, BB));
+  const [recorded, setRecorded] = useState(0);
   // Heads-up against ALLIN: the bot sits in seat 1 and must see every action,
   // so actions go through a HandFeed. Its decisions are async (lazy-loaded).
   const allinId = botIds.length === 1 && isAllinId(botIds[0]) ? botIds[0] : null;
@@ -137,7 +144,11 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
 
   const startHand = () => {
     // Auto-rebuy short stacks.
-    for (const s of seatsRef.current) if (s.stack < BB) s.stack = START_STACK;
+    for (const s of seatsRef.current) {
+      if (s.stack >= BB) continue;
+      s.stack = START_STACK;
+      setSession((l) => rebuy(l, s.id, START_STACK));
+    }
     const cfg: HandConfig = {
       players: seatsRef.current.map((s) => ({
         id: s.id,
@@ -186,7 +197,11 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
           } catch {
             fresh = []; // coaching is best-effort; never lose the hand over it
           }
-          recordHand({ ...rec, coach: { v: NOTES_VERSION, notes: fresh } });
+          const ledger = afterHand(session, hand.players.map((p) => p.stack));
+          recordHand({ ...rec, session: ledger.id, coach: { v: NOTES_VERSION, notes: fresh } });
+          saveSession(ledger);
+          setSession(ledger);
+          setRecorded((n) => n + 1);
           setNotes(fresh);
         }
       }
@@ -227,20 +242,25 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
   });
 
   const hand = handRef.current;
-  const legal = hand && hand.isHumanTurn() ? hand.legalActions() : null;
-
-  // keep raise slider within legal bounds
-  useEffect(() => {
-    if (legal) setRaiseTo((r) => Math.min(Math.max(r, legal.minRaiseTo), legal.maxRaiseTo));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [legal?.minRaiseTo, legal?.maxRaiseTo]);
 
   if (!hand) return <div className="view">Dealing…</div>;
 
-  const hero = hand.players.find((p) => p.isHuman)!;
   const showdown = hand.finished;
 
-  const doAct = (kind: 'fold' | 'check' | 'call' | 'raise', amt?: number) => {
+  // Chips each seat collected, and whether any of it was the main pot.
+  const won = hand.players.map((_, i) => {
+    let chips = 0, main = false, split = false;
+    hand.results.forEach((r, k) => {
+      const at = r.winners.indexOf(i);
+      if (at < 0) return;
+      chips += r.shares[at];
+      if (k === 0) [main, split] = [true, r.winners.length > 1];
+    });
+    return { chips, main, split };
+  });
+  const contested = hand.players.filter((p) => !p.folded).length > 1;
+
+  const doAct = (kind: TableAction, amt?: number) => {
     const feed = feedRef.current;
     if (allin && feed?.hand === hand) for (const ev of feed.act(kind, amt)) allin.send(ev);
     else hand.act(kind, amt);
@@ -259,7 +279,6 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
           Hand #{handNum} · Blinds {SB}/{BB}
           {allinId && <> · Heads-up vs {botById(allinId).name}</>}
         </span>
-        <span>Pot: {hand.pot}</span>
         <button className="link-btn" onClick={onQuit}>
           ← Leave table
         </button>
@@ -268,18 +287,18 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
       <div className="table-felt">
         <div className="table-center">
           <CardRow cards={padBoard(hand.board)} dealt />
-          <div className="pot-chip">Pot {hand.pot}</div>
+          <div className="pot-chip">Pot {showdown ? hand.results.reduce((sum, r) => sum + r.amount, 0) : hand.pot}</div>
         </div>
 
         {hand.players.map((p, i) => {
           const isCurrent = hand.toActIndex === i && !hand.finished;
-          const isWinner = showdown && hand.winners.includes(i);
+          const { chips, main, split } = won[i];
           const reveal = p.isHuman || showdown;
           const pos = seatPosition(i, hand.players.length);
           return (
             <div
               key={p.id}
-              className={`seat seat-abs ${i === 0 ? 'seat-hero' : ''} ${p.folded ? 'folded' : ''} ${isCurrent ? 'to-act' : ''} ${isWinner ? 'winner' : ''}`}
+              className={`seat seat-abs ${i === 0 ? 'seat-hero' : ''} ${p.folded ? 'folded' : ''} ${isCurrent ? 'to-act' : ''} ${main ? 'winner' : chips > 0 ? 'side-winner' : ''}`}
               style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
             >
               <div className="seat-head">
@@ -298,7 +317,10 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
                   )
                 ) : null}
               </div>
-              {p.committed > 0 && <div className="seat-bet">{p.committed}</div>}
+              {showdown && contested && !p.folded && p.hole && (
+                <div className="seat-made">{describeHand(evaluateBest([...p.hole, ...hand.board]))}</div>
+              )}
+              {p.committed > 0 && !showdown && <div className="seat-bet">{p.committed}</div>}
               {isCurrent && !p.isHuman && (
                 <div className="seat-thinking" aria-label="thinking">
                   <span />
@@ -306,69 +328,24 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
                   <span />
                 </div>
               )}
-              {p.lastAction && !isCurrent && <div className={`action-badge ${p.lastAction === 'FOLD' ? 'is-fold' : ''}`}>{p.lastAction}</div>}
-              {isWinner && <div className="seat-status win">WINS</div>}
+              {p.lastAction && !isCurrent && chips === 0 && <div className={`action-badge ${p.lastAction === 'FOLD' ? 'is-fold' : ''}`}>{p.lastAction}</div>}
+              {chips > 0 && (
+                <div className={`win-badge ${main ? '' : 'side'}`}>
+                  {main ? (split ? 'Splits' : 'Wins') : 'Side pot'} {chips}
+                </div>
+              )}
             </div>
           );
         })}
       </div>
 
-      {legal && (
-        <div className="action-bar">
-          {legal.canFold && (
-            <button className="act fold" onClick={() => doAct('fold')}>
-              Fold
-            </button>
-          )}
-          {legal.canCheck && (
-            <button className="act check" onClick={() => doAct('check')}>
-              Check
-            </button>
-          )}
-          {legal.canCall && (
-            <button className="act call" onClick={() => doAct('call')}>
-              Call {legal.callAmount}
-            </button>
-          )}
-          {legal.canRaise && legal.maxRaiseTo > legal.minRaiseTo && (
-            <div className="raise-controls">
-              <input
-                type="range"
-                min={legal.minRaiseTo}
-                max={legal.maxRaiseTo}
-                value={raiseTo}
-                onChange={(e) => setRaiseTo(Number(e.target.value))}
-              />
-              <div className="raise-presets">
-                <button onClick={() => setRaiseTo(clampTo(Math.round(hand.pot * 0.5), legal))}>½ pot</button>
-                <button onClick={() => setRaiseTo(clampTo(Math.round(hand.pot * 0.75), legal))}>¾ pot</button>
-                <button onClick={() => setRaiseTo(clampTo(hand.pot, legal))}>pot</button>
-                <button onClick={() => setRaiseTo(legal.maxRaiseTo)}>all-in</button>
-              </div>
-              <button className="act raise" onClick={() => doAct('raise', raiseTo)}>
-                {raiseTo >= legal.maxRaiseTo ? `All-in ${raiseTo}` : `Raise to ${raiseTo}`}
-              </button>
-            </div>
-          )}
-          {legal.canRaise && legal.maxRaiseTo <= legal.minRaiseTo && (
-            <button className="act raise" onClick={() => doAct('raise', legal.maxRaiseTo)}>
-              All-in {legal.maxRaiseTo}
-            </button>
-          )}
-        </div>
-      )}
+      {hand.isHumanTurn() && <BetControls key={`${handNum}:${hand.actions.length}`} hand={hand} onAct={doAct} />}
 
-      {showdown && (
-        <div className="action-bar">
-          <button className="primary big" onClick={nextHand}>
-            Next hand →
-          </button>
-        </div>
-      )}
+      {showdown && <Result hand={hand} net={hand.players[0].stack - heroStartRef.current} onNext={nextHand} />}
 
       {showdown && notes && <CoachLine notes={notes} />}
 
-      <HandLog hand={hand} hero={hero} />
+      <TableRecords hand={hand} session={session} recorded={recorded} />
     </div>
   );
 }
@@ -394,22 +371,42 @@ function CoachLine({ notes }: { notes: CoachNote[] }) {
   );
 }
 
-function HandLog({ hand, hero }: { hand: HoldemHand; hero: Player }) {
-  const log = hand.log;
+// Who won what, in words, with your own result and the way on.
+function Result({ hand, net, onNext }: { hand: HoldemHand; net: number; onNext: () => void }) {
+  const next = useRef(onNext);
+  next.current = onNext;
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
+      if (e.key.toLowerCase() === 'n') next.current();
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
   return (
-    <div className="hand-log">
-      <div className="hand-log-head">
-        <span>
-          Your hand: {hero.hole ? <CardRow cards={hero.hole} small /> : '—'}
-        </span>
+    <div className="action-bar result-bar" role="status">
+      <div className="result-pots">
+        {hand.results.map((r) => {
+          const names = joinNames(r.winners.map((w) => hand.players[w].name));
+          const verb = r.winners.length > 1 ? 'split' : hand.players[r.winners[0]].isHuman ? 'win' : 'wins';
+          return (
+            <div key={r.label}>
+              {hand.results.length > 1 && <span className="muted">{r.label}: </span>}
+              <b>
+                {names} {verb} {r.amount}
+              </b>{' '}
+              {r.hand ? `with ${r.hand}` : 'because everyone else folded'}
+            </div>
+          );
+        })}
       </div>
-      <div className="log-lines">
-        {log.slice(-12).map((l, i) => (
-          <div key={i} className={`log-line ${l.kind}`}>
-            {l.text}
-          </div>
-        ))}
+      <div className={`result-net ${net > 0 ? 'pos' : net < 0 ? 'neg' : 'muted'}`}>
+        <span className="muted small">Your hand</span>
+        {signed(net)} <span className="small">({inBlinds(net, hand.bigBlind)})</span>
       </div>
+      <button className="primary big" onClick={onNext}>
+        Next hand <kbd>N</kbd>
+      </button>
     </div>
   );
 }
@@ -451,8 +448,4 @@ function padBoard(board: number[]): (number | null)[] {
   const out: (number | null)[] = [...board];
   while (out.length < 5) out.push(null);
   return out;
-}
-
-function clampTo(v: number, legal: { minRaiseTo: number; maxRaiseTo: number }): number {
-  return Math.min(Math.max(v, legal.minRaiseTo), legal.maxRaiseTo);
 }

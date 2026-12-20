@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseCard } from './cards';
-import { evaluate5, evaluateBest, categoryOf, describeScore, CATEGORY } from './evaluator';
+import { evaluate5, evaluateBest, categoryOf, describeHand, describeScore, CATEGORY } from './evaluator';
 
 const h = (s: string) => s.trim().split(/\s+/).map(parseCard);
 const cat = (s: string) => categoryOf(evaluateBest(h(s)));
@@ -92,5 +92,22 @@ describe('describeScore', () => {
   it('names the category', () => {
     expect(describeScore(evaluateBest(h('As Ah Ad Ac Kd')))).toBe('Four of a Kind');
     expect(describeScore(evaluateBest(h('Ah 2d 3c 4s 5h')))).toBe('Straight');
+  });
+});
+
+describe('describeHand', () => {
+  const say = (t: string) => describeHand(evaluateBest(h(t)));
+  it('names the hand and the ranks that matter', () => {
+    expect(say('As Ks Qs Js Ts')).toBe('a royal flush');
+    expect(say('Ah 2h 3h 4h 5h')).toBe('a straight flush to the five');
+    expect(say('6s 6h 6d 6c Kd')).toBe('four sixes');
+    expect(say('As Ah Ad Kc Kd')).toBe('a full house, aces full of kings');
+    expect(say('Ah 9h 7h 4h 2h')).toBe('an ace-high flush');
+    expect(say('8h 7h 6h 4h 2h')).toBe('an eight-high flush');
+    expect(say('9c 8d 7h 6s 5c')).toBe('a straight to the nine');
+    expect(say('As Ah Ad Kc Qd')).toBe('three aces');
+    expect(say('As Ah Kd Kc Qd')).toBe('two pair, aces and kings');
+    expect(say('Qs Qh Kd Jc Ad')).toBe('a pair of queens, ace kicker');
+    expect(say('Ah Kd Qc Js 9d')).toBe('ace high');
   });
 });
