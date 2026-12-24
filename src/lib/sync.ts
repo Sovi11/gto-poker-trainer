@@ -1,5 +1,6 @@
 import { listKeys, loadJSON, saveJSON, setWriteListener } from './storage';
 import { getSupabase } from './supabase';
+import { TABLE_KEY } from './savedTable';
 
 // Cloud sync: mirrors the active profile's localStorage keyspace into one
 // Supabase row, last-write-wins per key.
@@ -18,6 +19,8 @@ export type Envelope = Record<string, Stamped>;
 
 /** Timestamp bookkeeping lives under this scoped key and never syncs. */
 const TS_KEY = '__sync_ts';
+/** Keys that stay on this device. The table in play changes with every action, and two devices must not swap it mid-hand. */
+const LOCAL_ONLY = new Set([TS_KEY, TABLE_KEY]);
 const PUSH_DEBOUNCE_MS = 2000;
 
 export interface MergeResult {
@@ -35,7 +38,7 @@ export function mergeStates(local: Envelope, remote: Envelope): MergeResult {
   let pushNeeded = false;
   const keys = new Set([...Object.keys(local), ...Object.keys(remote)]);
   for (const k of keys) {
-    if (k === TS_KEY) continue; // bookkeeping never syncs
+    if (LOCAL_ONLY.has(k)) continue;
     const l = local[k];
     const r = remote[k];
     if (l && (!r || l.t >= r.t)) {
@@ -68,7 +71,7 @@ export function buildEnvelope(profileId: string): Envelope {
   const out: Envelope = {};
   for (const full of listKeys(prefix)) {
     const short = full.slice(prefix.length);
-    if (short === TS_KEY) continue;
+    if (LOCAL_ONLY.has(short)) continue;
     out[short] = { v: loadJSON<unknown>(full, null), t: ts[short] ?? 0 };
   }
   return out;
@@ -143,7 +146,7 @@ function handleWrite(key: string): void {
   const prefix = scopePrefix(active.profileId);
   if (!key.startsWith(prefix)) return; // bare keys (theme, profile list) stay local
   const short = key.slice(prefix.length);
-  if (short === TS_KEY) return;
+  if (LOCAL_ONLY.has(short)) return;
   const ts = loadTs(active.profileId);
   ts[short] = Date.now();
   applyingRemote = true; // the ts write itself must not re-enter

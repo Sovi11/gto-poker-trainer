@@ -5,14 +5,15 @@ import { HandRecord, loadHands } from '../lib/handHistory';
 import { handText, inBlinds, signed } from '../lib/handText';
 import { loadSessions, netOf, TableSession } from '../lib/ledger';
 import { CardRow } from './Card';
+import { ResultsChart } from './ResultsChart';
 
-type Tab = 'now' | 'hands' | 'ledger';
+type Tab = 'now' | 'hands' | 'ledger' | 'chart';
 
 const tone = (n: number) => (n > 0 ? 'pos' : n < 0 ? 'neg' : 'muted');
 const nameOf = (id: string) => botById(id).name;
 const seatName = (h: HandRecord, seat: number) => (h.seats?.[seat] ? nameOf(h.seats[seat]!) : 'You');
 
-/** Under the table: this hand's log, every hand this session, and the ledger. */
+/** Under the table: this hand's log, every hand this session, the ledger and everyone's results chart. */
 export function TableRecords({ hand, session, recorded }: { hand: HoldemHand; session: TableSession; recorded: number }) {
   const [tab, setTab] = useState<Tab>('now');
   // `recorded` goes up once each finished hand is saved, so this re-reads exactly then.
@@ -29,6 +30,7 @@ export function TableRecords({ hand, session, recorded }: { hand: HoldemHand; se
             ['now', 'This hand'],
             ['hands', `Hand log (${hands.length})`],
             ['ledger', 'Ledger'],
+            ['chart', 'Chart'],
           ] as [Tab, string][]
         ).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
@@ -39,6 +41,7 @@ export function TableRecords({ hand, session, recorded }: { hand: HoldemHand; se
       {tab === 'now' && <LiveLog log={hand.log} />}
       {tab === 'hands' && <SessionHands hands={hands} />}
       {tab === 'ledger' && <Ledger session={session} />}
+      {tab === 'chart' && <ResultsChart session={session} hands={hands} />}
     </div>
   );
 }

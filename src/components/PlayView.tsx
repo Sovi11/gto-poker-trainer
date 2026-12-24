@@ -7,7 +7,8 @@ import { TableRecords } from './TableRecords';
 import { describeHand, evaluateBest } from '../engine/evaluator';
 import { recordFromHand, recordHand } from '../lib/handHistory';
 import { inBlinds, signed } from '../lib/handText';
-import { afterHand, openSession, rebuy, saveSession, TableSession } from '../lib/ledger';
+import { afterHand, netOf, openSession, rebuy, saveSession, TableSession } from '../lib/ledger';
+import { loadTable, movesOf, pauseTable, SavedTable, saveTable } from '../lib/savedTable';
 import { CoachNote, handNotes, NOTES_VERSION, rankNotes } from '../coach/notes';
 import { ALLIN_VERSIONS, AllinId, isAllinId } from '../allin/versions';
 import { AllinOpponent } from '../allin/opponent';
@@ -31,25 +32,46 @@ export function PlayView({ initialBotId }: { initialBotId?: string | null }) {
   const [selectedBots, setSelectedBots] = useState<string[]>(
     initialBotId ? [initialBotId] : ['gto', 'station'],
   );
-  const [started, setStarted] = useState(false);
+  const [saved, setSaved] = useState(loadTable);
+  // Back from another tab or a refresh, you are still at the table. A table you
+  // paused waits for you to press Resume.
+  const [seated, setSeated] = useState<{ resume: SavedTable | null } | null>(() =>
+    saved && !saved.paused && !initialBotId ? { resume: saved } : null,
+  );
 
-  if (!started) {
+  if (!seated) {
     return (
       <TableSetup
+        saved={saved}
+        onResume={() => setSeated({ resume: saved })}
         selected={selectedBots}
         setSelected={setSelectedBots}
-        onStart={() => setStarted(true)}
+        onStart={() => setSeated({ resume: null })}
       />
     );
   }
-  return <Table botIds={selectedBots} onQuit={() => setStarted(false)} />;
+  return (
+    <Table
+      botIds={seated.resume?.bots ?? selectedBots}
+      resume={seated.resume}
+      onPause={() => {
+        pauseTable();
+        setSaved(loadTable());
+        setSeated(null);
+      }}
+    />
+  );
 }
 
 function TableSetup({
+  saved,
+  onResume,
   selected,
   setSelected,
   onStart,
 }: {
+  saved: SavedTable | null;
+  onResume: () => void;
   selected: string[];
   setSelected: (s: string[]) => void;
   onStart: () => void;
@@ -63,8 +85,9 @@ function TableSetup({
   const pickAllin = (id: AllinId) => setSelected(selected.includes(id) ? [] : [id]);
   return (
     <div className="view">
+      {saved && <PausedTable saved={saved} onResume={onResume} />}
       <div className="panel">
-        <h2>Set up your table</h2>
+        <h2>{saved ? 'Or start a new table' : 'Set up your table'}</h2>
         <p className="muted">
           Pick 1–5 bots to sit with. Everyone starts with {START_STACK} chips, blinds {SB}/{BB}. Busted players rebuy
           automatically, and the ledger under the table counts every buy-in.
@@ -107,12 +130,34 @@ function TableSetup({
   );
 }
 
-function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
+function PausedTable({ saved, onResume }: { saved: SavedTable; onResume: () => void }) {
+  const { session } = saved;
+  const net = netOf(session.rows[0]);
+  return (
+    <div className="panel paused-table">
+      <div>
+        <h2>Your table is waiting</h2>
+        <p>
+          {session.rows.slice(1).map((r) => `${botById(r.id).avatar} ${r.name}`).join(' · ')}
+        </p>
+        <p className="muted">
+          You have {saved.stacks[0].toLocaleString('en-US')} chips after {session.hands} {session.hands === 1 ? 'hand' : 'hands'} (
+          {signed(net)}){saved.hand ? ', with a hand still in play' : ''}. A new table replaces this one, but its results stay in your ledger.
+        </p>
+      </div>
+      <button className="primary big" onClick={onResume}>
+        Resume
+      </button>
+    </div>
+  );
+}
+
+function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTable | null; onPause: () => void }) {
   const seatsRef = useRef<SeatConfig[]>([
-    { id: 'hero', name: 'You', isHuman: true, stack: START_STACK },
-    ...botIds.map((bid) => ({ id: bid, name: botById(bid).name, isHuman: false, botId: bid, stack: START_STACK })),
+    { id: 'hero', name: 'You', isHuman: true, stack: resume?.stacks[0] ?? START_STACK },
+    ...botIds.map((bid, i) => ({ id: bid, name: botById(bid).name, isHuman: false, botId: bid, stack: resume?.stacks[i + 1] ?? START_STACK })),
   ]);
-  const buttonRef = useRef(0);
+  const buttonRef = useRef(resume?.button ?? 0);
   const handRef = useRef<HoldemHand | null>(null);
   // Hero's stack when the hand was dealt, and a latch so a finished hand is
   // only written to the history once (the driver effect runs every render).
@@ -121,16 +166,19 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
   // The coach's notes on the hand that just finished (null until computed).
   const [notes, setNotes] = useState<CoachNote[] | null>(null);
   const [, setTick] = useState(0);
-  const [handNum, setHandNum] = useState(0);
+  const [handNum, setHandNum] = useState(resume?.handNum ?? 0);
+  // The seed of the hand in play, and which action was last saved.
+  const seedRef = useRef(0);
+  const savedAtRef = useRef('');
   // The ledger for this sit-down, and a count of hands saved so the log re-reads.
-  const [session, setSession] = useState<TableSession>(() => openSession(seatsRef.current, BB));
+  const [session, setSession] = useState<TableSession>(() => resume?.session ?? openSession(seatsRef.current, BB));
   const [recorded, setRecorded] = useState(0);
   // Heads-up against ALLIN: the bot sits in seat 1 and must see every action,
   // so actions go through a HandFeed. Its decisions are async (lazy-loaded).
   const allinId = botIds.length === 1 && isAllinId(botIds[0]) ? botIds[0] : null;
   const [allin] = useState(() => (allinId ? new AllinOpponent(allinId, 1, BB) : null));
   const feedRef = useRef<HandFeed | null>(null);
-  const handNoRef = useRef(0);
+  const handNoRef = useRef(resume ? resume.handNum - (resume.hand ? 1 : 0) : 0);
   const thinkingRef = useRef<{ hand: HoldemHand; at: number } | null>(null);
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -142,13 +190,7 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
 
   const rerender = () => setTick((t) => t + 1);
 
-  const startHand = () => {
-    // Auto-rebuy short stacks.
-    for (const s of seatsRef.current) {
-      if (s.stack >= BB) continue;
-      s.stack = START_STACK;
-      setSession((l) => rebuy(l, s.id, START_STACK));
-    }
+  const deal = (seed: number) => {
     const cfg: HandConfig = {
       players: seatsRef.current.map((s) => ({
         id: s.id,
@@ -160,8 +202,9 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
       smallBlind: SB,
       bigBlind: BB,
       buttonIndex: buttonRef.current % seatsRef.current.length,
-      seed: (Date.now() ^ (handNum * 2654435761)) >>> 0,
+      seed,
     };
+    seedRef.current = seed;
     heroStartRef.current = seatsRef.current[0].stack;
     recordedRef.current = false;
     setNotes(null);
@@ -171,13 +214,68 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
       feedRef.current = new HandFeed(hand, ++handNoRef.current, cfg.players.map((p) => p.stack));
       allin.send(feedRef.current.roundStart());
     }
+  };
+
+  const startHand = () => {
+    // Auto-rebuy short stacks.
+    for (const s of seatsRef.current) {
+      if (s.stack >= BB) continue;
+      s.stack = START_STACK;
+      setSession((l) => rebuy(l, s.id, START_STACK));
+    }
+    deal((Date.now() ^ (handNum * 2654435761)) >>> 0);
     setHandNum((n) => n + 1);
     rerender();
   };
 
-  // Start the first hand on mount.
+  // Once per hand: bank the stacks and write the hand to the log, ledger and saved table.
+  const settle = (hand: HoldemHand) => {
+    if (recordedRef.current) return;
+    recordedRef.current = true;
+    hand.players.forEach((p, i) => (seatsRef.current[i].stack = p.stack));
+    const rec = recordFromHand(hand, seatsRef.current.map((s) => s.botId ?? null), heroStartRef.current);
+    let fresh: CoachNote[] = [];
+    try {
+      fresh = handNotes({ ...rec, id: String(rec.ts), starred: false });
+    } catch {
+      fresh = []; // coaching is best-effort; never lose the hand over it
+    }
+    const ledger = afterHand(session, hand.players.map((p) => p.stack));
+    recordHand({ ...rec, session: ledger.id, coach: { v: NOTES_VERSION, notes: fresh } });
+    saveSession(ledger);
+    saveNow(hand, ledger);
+    setSession(ledger);
+    setRecorded((n) => n + 1);
+    setNotes(fresh);
+  };
+
+  const nextHand = () => {
+    // A click can beat the effect that settles the hand; never deal over an unrecorded one.
+    if (handRef.current) settle(handRef.current);
+    buttonRef.current = (buttonRef.current + 1) % seatsRef.current.length;
+    startHand();
+  };
+
+  const saveNow = (hand: HoldemHand, ledger: TableSession) =>
+    saveTable({
+      paused: false,
+      bots: botIds,
+      stacks: seatsRef.current.map((s) => s.stack),
+      button: buttonRef.current,
+      handNum,
+      session: ledger,
+      hand: hand.finished ? null : { seed: seedRef.current, moves: movesOf(hand) },
+    });
+
+  // On mount: deal the first hand, or pick up the saved table where it stopped.
   useEffect(() => {
-    if (!handRef.current) startHand();
+    if (handRef.current) return;
+    if (resume?.hand) {
+      deal(resume.hand.seed);
+      for (const m of resume.hand.moves) apply(m.kind, m.amount);
+      rerender();
+    } else if (resume) nextHand();
+    else startHand();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -185,27 +283,13 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
   useEffect(() => {
     const hand = handRef.current;
     if (!hand || hand.finished) {
-      // persist stacks when a hand ends
-      if (hand?.finished) {
-        hand.players.forEach((p, i) => (seatsRef.current[i].stack = p.stack));
-        if (!recordedRef.current) {
-          recordedRef.current = true;
-          const rec = recordFromHand(hand, seatsRef.current.map((s) => s.botId ?? null), heroStartRef.current);
-          let fresh: CoachNote[] = [];
-          try {
-            fresh = handNotes({ ...rec, id: String(rec.ts), starred: false });
-          } catch {
-            fresh = []; // coaching is best-effort; never lose the hand over it
-          }
-          const ledger = afterHand(session, hand.players.map((p) => p.stack));
-          recordHand({ ...rec, session: ledger.id, coach: { v: NOTES_VERSION, notes: fresh } });
-          saveSession(ledger);
-          setSession(ledger);
-          setRecorded((n) => n + 1);
-          setNotes(fresh);
-        }
-      }
+      if (hand) settle(hand);
       return;
+    }
+    const step = `${handNum}:${hand.actions.length}`;
+    if (savedAtRef.current !== step) {
+      savedAtRef.current = step;
+      saveNow(hand, session);
     }
     if (!hand.isHumanTurn()) {
       const feed = feedRef.current;
@@ -241,6 +325,14 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
     }
   });
 
+  // ALLIN has to see every action, so at its table they all go through the feed.
+  const apply = (kind: TableAction, amt?: number) => {
+    const hand = handRef.current!;
+    const feed = feedRef.current;
+    if (allin && feed?.hand === hand) for (const ev of feed.act(kind, amt)) allin.send(ev);
+    else hand.act(kind, amt);
+  };
+
   const hand = handRef.current;
 
   if (!hand) return <div className="view">Dealing…</div>;
@@ -261,15 +353,8 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
   const contested = hand.players.filter((p) => !p.folded).length > 1;
 
   const doAct = (kind: TableAction, amt?: number) => {
-    const feed = feedRef.current;
-    if (allin && feed?.hand === hand) for (const ev of feed.act(kind, amt)) allin.send(ev);
-    else hand.act(kind, amt);
+    apply(kind, amt);
     rerender();
-  };
-
-  const nextHand = () => {
-    buttonRef.current = (buttonRef.current + 1) % seatsRef.current.length;
-    startHand();
   };
 
   return (
@@ -279,8 +364,8 @@ function Table({ botIds, onQuit }: { botIds: string[]; onQuit: () => void }) {
           Hand #{handNum} · Blinds {SB}/{BB}
           {allinId && <> · Heads-up vs {botById(allinId).name}</>}
         </span>
-        <button className="link-btn" onClick={onQuit}>
-          ← Leave table
+        <button className="link-btn" onClick={onPause} title="The table is saved after every action, so you can also just refresh or close the tab">
+          Pause and leave
         </button>
       </div>
 

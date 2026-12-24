@@ -14,6 +14,7 @@ import { ProfileGate } from './components/ProfileGate';
 import { activateProfile, getActiveProfileId, initProfileScope, listProfiles } from './lib/profiles';
 import { Cloud, useCloud } from './lib/useCloud';
 import { playLinkTarget } from './lib/deepLink';
+import { wasJustPlaying } from './lib/savedTable';
 
 type Tab = 'daily' | 'learn' | 'study' | 'drills' | 'solver' | 'bots' | 'play' | 'coach' | 'stats';
 
@@ -99,12 +100,16 @@ function Trainer({
 }) {
   // `?play=allin-v2` (see lib/deepLink) lands on Play with that opponent picked.
   const [linkedBot] = useState(() => playLinkTarget(window.location.search));
-  const [tab, setTab] = useState<Tab>(linkedBot ? 'play' : 'daily');
+  const [tab, setTab] = useState<Tab>(() => (linkedBot || wasJustPlaying() ? 'play' : 'daily'));
   const me = useMemo(() => listProfiles().find((p) => p.id === getActiveProfileId()), []);
   const { theme, toggle } = useTheme();
   const cloud = useCloud(profileId, onRemoteApplied);
   const [playBot, setPlayBot] = useState<string | null>(linkedBot);
 
+  const openTab = (id: Tab) => {
+    setPlayBot(null); // a bot picked on the Bots tab applies to that one visit
+    setTab(id);
+  };
   const goPlay = (botId: string) => {
     setPlayBot(botId);
     setTab('play');
@@ -124,7 +129,7 @@ function Trainer({
         </div>
         <nav className="tabs">
           {TABS.map((t) => (
-            <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>
+            <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => openTab(t.id)}>
               {t.label}
             </button>
           ))}

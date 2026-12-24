@@ -58,6 +58,9 @@ src/
     usePersistentState.ts · useState that survives reloads (JSON-serializable values)
     ledger.ts        · buy-ins, rebuys and net per player, one session per sit-down (play.sessions)
     handText.ts      · plain-text hand logs for copy / download
+    savedTable.ts    · the table in play (play.table), saved after every action: a hand is its seed
+                       plus the actions so far, replayed on resume. Never synced to the cloud
+    curves.ts        · everyone's running results, rebuilt from the recorded hands
   bots/
     personalities.ts · the 6 bots and their numeric profiles (tightness, aggression, …)
     preflopStrength.ts · Chen-formula starting-hand percentiles + top-X% range builder
@@ -96,7 +99,8 @@ src/
     SolverView.tsx   · equity tool + charts + push/fold
     PlayView.tsx     · table setup + live table + result line + one-line coach note
     BetControls.tsx  · your buttons for one decision: sizes, typed amount, keys (F/C/R/1-5), odds
-    TableRecords.tsx · under the table: this hand, the session's hand log, the ledger
+    TableRecords.tsx · under the table: this hand, the session's hand log, the ledger, the chart
+    ResultsChart.tsx · running results for you and every bot, one line each
     CoachView.tsx    · Coach tab: leaks, per-opponent table, hand review with notes
     LearnView.tsx    · course reader with progress tracking
     BotsView.tsx     · bot roster with stat bars
@@ -140,6 +144,8 @@ src/
   and an end-to-end run over auto-played hands.
 - `allin/allin.test.ts` — ALLIN bot-vs-bot and bot-vs-random sessions at the Play table's blinds
   (every action legal, chips conserved), the per-version switches, and the decoded preflop model.
+- `lib/savedTable.test.ts` — a hand rebuilt from its seed and actions matches at every step, and
+  the results chart matches every stack change.
 - `lib/deepLink.test.ts` — the `?play=<bot id>` deep link (e.g. `?play=allin-v2`).
 
 CI (`.github/workflows/ci.yml`) runs typecheck → test → build on every push/PR.
