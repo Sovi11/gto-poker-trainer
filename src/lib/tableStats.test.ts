@@ -3,7 +3,7 @@ import { HoldemHand } from '../game/holdem';
 import { BOTS } from '../bots/personalities';
 import { HERO } from './curves';
 import { HandRecord, recordFromHand } from './handHistory';
-import { vpipByPlayer, vpipText } from './tableStats';
+import { heroHabits, vpipByPlayer, vpipText } from './tableStats';
 
 const bots = BOTS.slice(0, 3);
 const [button, sb, bb] = bots.map((b) => b.id); // you act first, then the button and the blinds
@@ -63,5 +63,28 @@ describe('VPIP', () => {
     expect(vpipText(v[HERO])).toBe('67%');
     expect(vpipText(undefined)).toBe('–');
     expect(vpipByPlayer([])).toEqual({});
+  });
+});
+
+describe('heroHabits', () => {
+  const hand = (acts: [string, string, number][]): HandRecord =>
+    ({ seats: [null, 'rocky'], heroSeat: 0, actions: acts.map(([street, kind, toCall]) => ({ seat: 0, street, kind, toCall, amount: 0, pot: 50, stack: 900 })) }) as unknown as HandRecord;
+  const many = (h: HandRecord, n = 60) => Array.from({ length: n }, () => h);
+
+  it('starts you as an average player', () => {
+    const h = heroHabits([]);
+    expect(h.tightness).toBeCloseTo(0.5, 1);
+    expect(h.aggression).toBeCloseTo(0.5, 1);
+    expect(h.bluffFreq).toBeCloseTo(0.22, 2);
+    expect(h.station).toBeCloseTo(0.45, 1);
+  });
+
+  it('notices a player who bets everything, one who never folds, and one who only waits', () => {
+    const bully = heroHabits(many(hand([['preflop', 'raise', 10], ['flop', 'raise', 0], ['turn', 'raise', 0]])));
+    expect(bully.bluffFreq).toBeGreaterThan(0.5);
+    expect(bully.tightness).toBeLessThan(0.2);
+    const caller = heroHabits(many(hand([['preflop', 'call', 10], ['flop', 'call', 30], ['turn', 'call', 60]])));
+    expect(caller.station).toBeGreaterThan(0.8);
+    expect(heroHabits(many(hand([['preflop', 'fold', 10]]))).tightness).toBeGreaterThan(0.75);
   });
 });

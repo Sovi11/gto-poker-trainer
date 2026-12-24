@@ -1,43 +1,28 @@
 import { Card, mulberry32 } from '../engine/cards';
+import { CARD_A, CARD_B, comboIndex, COMBOS } from '../engine/comboTable';
 import { evaluateBest } from '../engine/evaluator';
-import { callFraction, openFraction, threeBetValueFraction } from '../bots/decision';
-import { BotProfile } from '../bots/personalities';
-import { topRangeCombos } from '../bots/preflopStrength';
-import { Position } from '../gto/ranges';
-import { PreflopLine } from './replay';
-import { strengthTier } from './strength';
+import { botById } from '../bots/personalities';
+import { readRanges } from '../bots/reads';
+import { HandRecord } from '../lib/handHistory';
 
-// A model of what a bot holds when it bets, built from the same knobs that
-// drive its decisions: its preflop range from its line, then each combo
-// weighted by how often that bot bets (or raises) that strength on this board.
-// It is an estimate, not a solve; the coach says so wherever it uses it.
+// What a bot holds at a point in the hand, read from everything it did up to
+// then: the same reading the bots use on each other (bots/reads). It is an
+// estimate, not a solve; the coach says so wherever it uses it.
 
-/** The bot's preflop range, as combos, given how it played preflop. */
-export function preflopRange(bot: BotProfile, pos: Position, line: PreflopLine | null): [Card, Card][] {
-  switch (line) {
-    case 'open':
-    case 'limp':
-      return topRangeCombos(openFraction(bot, pos));
-    case 'threebet':
-      return topRangeCombos(threeBetValueFraction(bot) + 0.04);
-    case 'call':
-      return topRangeCombos(callFraction(bot));
-    default:
-      return topRangeCombos(1);
-  }
-}
+export const ALL_COMBOS: [Card, Card][] = Array.from({ length: COMBOS }, (_, i) => [CARD_A[i], CARD_B[i]]);
 
-/** How often this bot would make the bet (or raise) with `combo` on `board`. */
-export function aggressionWeight(bot: BotProfile, combo: [Card, Card], board: Card[], raise: boolean): number {
-  const tier = strengthTier(combo, board);
-  if (!raise) {
-    if (tier === 'strong') return bot.aggression;
-    if (tier === 'medium') return bot.aggression * Math.min(1, bot.tilt * 1.5);
-    return bot.bluffFreq;
-  }
-  if (tier === 'strong') return bot.aggression * 0.6;
-  if (tier === 'medium') return bot.aggression * bot.tilt;
-  return bot.bluffFreq * 0.4;
+/** How likely `seat` is to hold each combo, just before action number `index` of a recorded hand. */
+export function villainWeights(rec: HandRecord, index: number, seat: number): (combo: [Card, Card]) => number {
+  const range = readRanges(
+    {
+      seats: rec.seats!.map((id) => ({ habits: id ? botById(id) : null, stack: 0, committed: 0, folded: false })),
+      button: rec.button!,
+      bigBlind: rec.bigBlind,
+      actions: rec.actions!.slice(0, index),
+    },
+    rec.board,
+  )[seat];
+  return (c) => range[comboIndex(c[0], c[1])];
 }
 
 /**

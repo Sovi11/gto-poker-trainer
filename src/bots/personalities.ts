@@ -20,6 +20,9 @@ export interface BotProfile {
   tilt: number;
   // Bet sizing tendency as fraction of pot.
   betSizing: number;
+  // How much it reads into opponents' bets: 0 looks only at its own cards, 1 reads them in full,
+  // above 1 fears the worst. Defaults to 0.8.
+  reading?: number;
 }
 
 export const BOTS: BotProfile[] = [
@@ -35,6 +38,7 @@ export const BOTS: BotProfile[] = [
     station: 0.1,
     tilt: 0.05,
     betSizing: 0.66,
+    reading: 1.15,
   },
   {
     id: 'maniac',
@@ -48,12 +52,13 @@ export const BOTS: BotProfile[] = [
     station: 0.2,
     tilt: 0.35,
     betSizing: 0.85,
+    reading: 0.45,
   },
   {
     id: 'station',
     name: 'Callie Station',
     archetype: 'Calling Station',
-    blurb: 'Never met a draw she didn\'t chase. Will not fold a pair. Value-bet her relentlessly.',
+    blurb: 'Never met a draw she didn\'t chase. Hates folding a pair. Value-bet her relentlessly.',
     avatar: '🚉',
     tightness: 0.35,
     aggression: 0.25,
@@ -61,6 +66,7 @@ export const BOTS: BotProfile[] = [
     station: 0.9,
     tilt: 0.1,
     betSizing: 0.5,
+    reading: 0.55,
   },
   {
     id: 'gto',
@@ -74,6 +80,7 @@ export const BOTS: BotProfile[] = [
     station: 0.4,
     tilt: 0.02,
     betSizing: 0.66,
+    reading: 0.95,
   },
   {
     id: 'shark',
@@ -87,6 +94,7 @@ export const BOTS: BotProfile[] = [
     station: 0.3,
     tilt: 0.03,
     betSizing: 0.75,
+    reading: 1,
   },
   {
     id: 'fish',
@@ -100,6 +108,7 @@ export const BOTS: BotProfile[] = [
     station: 0.75,
     tilt: 0.15,
     betSizing: 0.45,
+    reading: 0.6,
   },
 ];
 

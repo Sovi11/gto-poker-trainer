@@ -6,6 +6,7 @@ const STAT_LABELS: { key: keyof BotProfile; label: string }[] = [
   { key: 'bluffFreq', label: 'Bluffing' },
   { key: 'station', label: 'Call-happy' },
   { key: 'tilt', label: 'Tilt' },
+  { key: 'reading', label: 'Reads you' },
 ];
 
 export function BotsView({ onPlay }: { onPlay?: (botId: string) => void }) {
@@ -34,7 +35,7 @@ export function BotsView({ onPlay }: { onPlay?: (botId: string) => void }) {
                 <div className="bot-stat" key={key}>
                   <span className="bot-stat-label">{label}</span>
                   <div className="bot-stat-track">
-                    <div className="bot-stat-fill" style={{ width: `${(bot[key] as number) * 100}%` }} />
+                    <div className="bot-stat-fill" style={{ width: `${Math.min(1, bot[key] as number) * 100}%` }} />
                   </div>
                 </div>
               ))}

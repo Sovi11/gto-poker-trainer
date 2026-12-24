@@ -4,7 +4,7 @@ import { isAllinId } from '../allin/versions';
 import { cardToString } from '../engine/cards';
 import { HandRecord, loadHands, setCoachNotes } from '../lib/handHistory';
 import { adviceFor, coachReport, LEAK_SPOTS, MIN_SPOTS, StatLine } from '../coach/leaks';
-import { CoachNote, handNotes, NOTES_VERSION, rankNotes } from '../coach/notes';
+import { CoachNote, handNotes, NOTES_VERSION, rankNotes, savedNotes } from '../coach/notes';
 import { STYLE_INFO, styleOf } from '../coach/styles';
 import { CardRow } from './Card';
 
@@ -242,10 +242,6 @@ function Opponents({ report, onReview }: { report: ReturnType<typeof coachReport
 
 const LEVEL_LABEL: Record<CoachNote['level'], string> = { mistake: 'Mistake', warn: 'Check', info: 'Note', good: 'Good' };
 
-function storedNotes(h: HandRecord): CoachNote[] | null {
-  return h.coach && h.coach.v === NOTES_VERSION ? h.coach.notes : null;
-}
-
 function HandReview({
   hands,
   focus,
@@ -259,7 +255,7 @@ function HandReview({
   const [openId, setOpenId] = useState<string | null>(null);
   const list = useMemo(() => {
     let l = focus ? hands.filter((h) => focus.ids.includes(h.id)) : hands;
-    if (flaggedOnly) l = l.filter((h) => (storedNotes(h) ?? []).some((n) => n.level === 'warn' || n.level === 'mistake'));
+    if (flaggedOnly) l = l.filter((h) => (savedNotes(h) ?? []).some((n) => n.level === 'warn' || n.level === 'mistake'));
     return l.slice(0, 80);
   }, [hands, focus, flaggedOnly]);
 
@@ -288,7 +284,7 @@ function HandReview({
       ) : (
         <div className="hand-list">
           {list.map((h) => {
-            const notes = storedNotes(h);
+            const notes = savedNotes(h);
             const flags = notes?.filter((n) => n.level === 'warn' || n.level === 'mistake').length ?? 0;
             const goods = notes?.filter((n) => n.level === 'good').length ?? 0;
             return (
@@ -316,7 +312,7 @@ function HandReview({
 
 function HandCoach({ hand }: { hand: HandRecord }) {
   const notes = useMemo(() => {
-    const stored = storedNotes(hand);
+    const stored = savedNotes(hand);
     if (stored) return stored;
     const fresh = handNotes(hand);
     setCoachNotes(hand.id, { v: NOTES_VERSION, notes: fresh });

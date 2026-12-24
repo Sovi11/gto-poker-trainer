@@ -44,6 +44,8 @@ src/
     evaluator.ts     · 5- and 7-card hand evaluator → comparable integer score
     equity.ts        · hand-vs-hand equity (exact enumeration when small, else Monte Carlo);
                        board-aware "equity vs random" and "equity vs a continuing range"
+    comboTable.ts    · all 1326 hands scored on one board at once (cached), so bots can weigh whole
+                       ranges in milliseconds
     range.ts         · parse range notation ("99+, ATs+, KQo") → hand classes / combos;
                        the 13×13 starting-hand grid
   gto/
@@ -61,19 +63,25 @@ src/
     savedTable.ts    · the table in play (play.table), saved after every action: a hand is its seed
                        plus the actions so far, replayed on resume. Never synced to the cloud
     curves.ts        · everyone's running results, rebuilt from the recorded hands
-    tableStats.ts    · VPIP per player, shown with their profit on every seat
+    tableStats.ts    · VPIP per player, shown with their profit on every seat; heroHabits() is how
+                       you have been playing, which the thinking bots pick up on
   bots/
     personalities.ts · the 6 bots and their numeric profiles (tightness, aggression, …)
     preflopStrength.ts · Chen-formula starting-hand percentiles + top-X% range builder
-    decision.ts      · the decision engine: context + profile → Action.
-                       Preflop plays a position/personality-aware range (preflopStrength);
-                       postflop gauges equity vs a plausible continuing range.
+    reads.ts         · what each player probably holds: every action keeps the hands that would have
+                       played that way (a raise keeps far fewer than a bet). The same tables predict
+                       how someone answers a bet. Tuned to real player stats; no bot sees hidden cards
+    decision.ts      · the decision engine: prices fold, call and a few bet sizes in chips against
+                       those reads, takes the best, bent by the profile (stations are curious, nits
+                       fear the worst, maniacs love a bluff). `reading` in the profile is how much
+                       of the reads a bot uses
   game/
     holdem.ts        · HoldemHand — full betting state machine (blinds, streets, side pots,
                        showdown). Bots are driven via hand.stepBot(). Every action is also
                        recorded as a structured ActionEvent in hand.actions (for the coach).
                        hand.results lists each pot and who took it; an uncalled bet is handed
                        back first, so it never counts as a pot anyone won.
+    position.ts      · seat → table position
     sizing.ts        · quick bet sizes, the default size, and the break-even prices shown at the table
   coach/             ← pure, no React: reads your recorded hands
     replay.ts        · rebuilds the situation at each of your decisions from hand.actions
@@ -81,9 +89,9 @@ src/
                        for that bot's style; a leak needs 10+ spots and a 90% Wilson interval
                        outside the band
     notes.ts         · hand-by-hand notes: preflop vs the study charts, postflop price vs
-                       estimated equity (NOTES_VERSION — bump it when the logic changes)
-    villain.ts       · what a bot holds when it bets: its preflop range from its line, each
-                       combo weighted by how often that bot bets that strength (an estimate)
+                       estimated equity (NOTES_VERSION — bump it when the logic changes;
+                       KEEP_FROM — older saved notes still shown as they are)
+    villain.ts       · what a bot holds at any point of a recorded hand, from bots/reads (an estimate)
     strength.ts, styles.ts, charts.ts · hand tiers, bot style classes, reference charts
   allin/             ← ALLIN, the Chipzen arena bot, ported from the public tags allin-original,
                        allin-hybrid and allin-v2 (src/arena/ there). Heads-up only.
@@ -139,6 +147,10 @@ src/
 - `engine/equity.test.ts` — known matchups (`AA vs KK ≈ 82%`, `AK vs AQ ≈ 73%`), exact-enumeration determinism, range awareness.
 - `engine/range.test.ts` — range-notation parsing and combo counts (full grid = 1326).
 - `bots/preflop.test.ts` — Chen scores, percentiles, and that a nit's range is strictly tighter than a maniac's.
+- `bots/decision.test.ts` — bots read raises as strength (two real hands the old bots butchered),
+  never use cards they cannot see, never fold aces preflop, and a 240-hand table has human VPIPs
+  and showdown rates.
+- `engine/comboTable.test.ts` — the fast scorer ranks hands exactly like the main evaluator.
 - `game/holdem.test.ts` — chip conservation / side pots over many auto-played hands, and the
   incomplete-all-in re-opening rule (a short jam must not let a player who already acted re-raise).
 - `coach/coach.test.ts` — spot detection on scripted hands, leak thresholds, the villain model,
@@ -183,8 +195,10 @@ committed `manifest.webmanifest` or `sw.js`; configure them in `vite.config.ts`.
   silently tests nothing.
 
 - `noUnusedLocals` / `noUnusedParameters` are on — dead imports break the build.
-- Preflop bot decisions are a cheap percentile lookup, but **postflop** decisions run Monte Carlo
-  (small iteration counts) on the main thread. If you add many bots or speed up play, watch the
-  cost; consider a Web Worker before cranking iterations.
+- Bot decisions run on the main thread: about 12 ms after the flop, up to ~100 ms for the first look
+  at a new board (`RUNS` in comboTable.ts sets how many finished boards are sampled). Watch the cost
+  before raising it; consider a Web Worker.
+- `reads.ts` (what a bot thinks others do) and `decision.ts` (what bots do) must stay in step. If you
+  change one, replay some self-play and compare the predicted win chance with the real cards.
 - Heads-up (2 players) blind/position rules differ from 3+-handed; `postBlinds()` handles both —
   test both seat counts if you touch it.

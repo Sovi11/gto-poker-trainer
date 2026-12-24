@@ -2,7 +2,11 @@ import { Card, fullDeck, shuffle, mulberry32 } from '../engine/cards';
 import { describeHand, evaluateBest } from '../engine/evaluator';
 import { Action, DecisionContext, decide } from '../bots/decision';
 import { BotProfile } from '../bots/personalities';
+import type { Habits, TableView } from '../bots/reads';
 import { Position } from '../gto/ranges';
+import { tablePosition } from './position';
+
+export { tablePosition };
 
 export type Street = 'preflop' | 'flop' | 'turn' | 'river' | 'showdown';
 
@@ -11,6 +15,7 @@ export interface Player {
   name: string;
   isHuman: boolean;
   bot?: BotProfile;
+  habits?: Habits;
   stack: number;
   hole: [Card, Card] | null;
   committed: number; // chips put into the pot this street
@@ -23,7 +28,8 @@ export interface Player {
 }
 
 export interface HandConfig {
-  players: { id: string; name: string; isHuman: boolean; bot?: BotProfile; stack: number }[];
+  /** `habits`: how a human has been playing, if the bots have seen enough to tell. */
+  players: { id: string; name: string; isHuman: boolean; bot?: BotProfile; habits?: Habits; stack: number }[];
   smallBlind: number;
   bigBlind: number;
   buttonIndex: number;
@@ -66,20 +72,6 @@ export interface PotResult {
   hand: string | null;
 }
 
-/** Coarse table position of seat `idx` at an `n`-handed table with the button on `button`. */
-export function tablePosition(idx: number, n: number, button: number): Position {
-  if (n === 2) return idx === button ? 'SB' : 'BB';
-  const sbIdx = (button + 1) % n;
-  const bbIdx = (button + 2) % n;
-  if (idx === button) return 'BTN';
-  if (idx === sbIdx) return 'SB';
-  if (idx === bbIdx) return 'BB';
-  const rel = (idx - button + n) % n; // 3..n-1 for the remaining seats
-  if (rel === n - 1) return 'CO';
-  if (rel === n - 2 && n >= 5) return 'MP';
-  return 'UTG';
-}
-
 export class HoldemHand {
   players: Player[];
   deck: Card[];
@@ -116,6 +108,7 @@ export class HoldemHand {
       name: p.name,
       isHuman: p.isHuman,
       bot: p.bot,
+      habits: p.habits,
       stack: p.stack,
       hole: null,
       committed: 0,
@@ -455,6 +448,16 @@ export class HoldemHand {
     this.log.push({ text: `${names} ${does} ${pot}${hand ? ` with ${hand}` : ' (everyone else folded)'}.`, kind: 'result' });
   }
 
+  /** What everyone at the table can see: who did what, the chips, and how each bot tends to play. */
+  view(): TableView {
+    return {
+      seats: this.players.map((q) => ({ habits: q.bot ?? q.habits ?? null, stack: q.stack, committed: q.committed, folded: q.folded })),
+      button: this.buttonIndex,
+      bigBlind: this.bigBlind,
+      actions: this.actions,
+    };
+  }
+
   // Drive the current bot to act. Returns the action taken, or null if it's a
   // human's turn or the hand is over.
   stepBot(): Action | null {
@@ -475,6 +478,8 @@ export class HoldemHand {
       position: this.positionOf(this.toActIndex),
       facingRaise: this.street === 'preflop' && this.currentBet > this.bigBlind,
       canRaise: legal.canRaise,
+      seat: this.toActIndex,
+      view: this.view(),
     };
     const action = decide(ctx, p.bot, this.rng);
 

@@ -10,7 +10,7 @@ import { inBlinds, signed } from '../lib/handText';
 import { afterHand, LedgerRow, netOf, openSession, rebuy, saveSession, TableSession } from '../lib/ledger';
 import { loadTable, movesOf, pauseTable, SavedTable, saveTable } from '../lib/savedTable';
 import { HERO } from '../lib/curves';
-import { Vpip, vpipByPlayer, vpipText } from '../lib/tableStats';
+import { heroHabits, Vpip, vpipByPlayer, vpipText } from '../lib/tableStats';
 import { CoachNote, handNotes, NOTES_VERSION, rankNotes } from '../coach/notes';
 import { ALLIN_VERSIONS, AllinId, isAllinId } from '../allin/versions';
 import { AllinOpponent } from '../allin/opponent';
@@ -205,6 +205,7 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
         name: s.name,
         isHuman: s.isHuman,
         bot: s.botId ? botById(s.botId) : undefined,
+        habits: s.isHuman ? heroHabits(hands) : undefined,
         stack: s.stack,
       })),
       smallBlind: SB,

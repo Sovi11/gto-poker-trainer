@@ -767,7 +767,7 @@ Sizing tells a story:
   • Small (25-33% pot): wide range, board favors you, deny equity cheaply.
   • Large (66-100%+): polarized — strong value + bluffs with good equity.
 
-In this app: against the bots, watch how the Nit (Rocky) over-folds to c-bets — c-bet relentlessly. The Station (Callie) never folds — only bet for value, never bluff.`,
+In this app: against the bots, watch how the Nit (Rocky) over-folds to c-bets — c-bet relentlessly. The Station (Callie) hates folding any pair — bet for value, don't bluff.`,
         takeaways: [
           'C-bet frequency/size is driven by range advantage and board texture.',
           'Dry, high boards → bet small and often; wet boards → check more, bet bigger.',

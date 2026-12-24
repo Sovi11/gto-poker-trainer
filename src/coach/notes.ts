@@ -5,14 +5,16 @@ import { defendChart, openChart, PREMIUMS } from './charts';
 import { replayHand } from './replay';
 import { isTwoPairPlus, strengthTier } from './strength';
 import { styleOf } from './styles';
-import { aggressionWeight, preflopRange, weightedEquity } from './villain';
+import { ALL_COMBOS, villainWeights, weightedEquity } from './villain';
 
 // Hand-by-hand coaching: a note on each of your decisions worth talking about.
 // Preflop is checked against the study charts; postflop calls and folds are
 // checked against the price, using an estimate of what that bot bets with.
 
-/** Bump when the note logic changes, so stored notes are recomputed. */
-export const NOTES_VERSION = 1;
+/** Bump when the note logic changes. */
+export const NOTES_VERSION = 2;
+/** Oldest stored notes still shown as they are. Version 1 hands were played against the older bots, which its notes describe. */
+const KEEP_FROM = 1;
 
 export type NoteLevel = 'good' | 'info' | 'warn' | 'mistake';
 export interface CoachNote {
@@ -94,8 +96,7 @@ export function handNotes(rec: HandRecord): CoachNote[] {
 
     if (toCall > 0 && d.aggressor === villain && (k === 'fold' || k === 'call')) {
       const raise = d.streetRaises >= 2;
-      const range = preflopRange(bot, rp.positions[villain], rp.preflopLine[villain]);
-      const eq = weightedEquity(rec.hole, d.board, range, (c) => aggressionWeight(bot, c, d.board, raise), 900, seedOf(rec.id, d.index));
+      const eq = weightedEquity(rec.hole, d.board, ALL_COMBOS, villainWeights(rec, d.index, villain), 900, seedOf(rec.id, d.index));
       if (eq === null) continue;
       const margin = eq - need;
       const vs = `against how ${name} ${raise ? 'raises' : 'bets'} here`;
@@ -129,8 +130,12 @@ export function rankNotes(notes: CoachNote[]): CoachNote[] {
   return [...notes].sort((a, b) => ORDER[a.level] - ORDER[b.level] || a.i - b.i);
 }
 
-/** Stored notes if they are current, else computed fresh. */
+/** Notes saved with the hand, or null if they need computing. */
+export function savedNotes(rec: HandRecord): CoachNote[] | null {
+  return rec.coach && rec.coach.v >= KEEP_FROM ? rec.coach.notes : null;
+}
+
+/** Stored notes if they still hold, else computed fresh. */
 export function notesFor(rec: HandRecord): CoachNote[] {
-  if (rec.coach && rec.coach.v === NOTES_VERSION) return rec.coach.notes;
-  return handNotes(rec);
+  return savedNotes(rec) ?? handNotes(rec);
 }

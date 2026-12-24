@@ -8,7 +8,7 @@ import { coachReport, LEAK_SPOTS, MIN_SPOTS, Spot, spotsForHand, STAT_BY_ID, sta
 import { handNotes } from './notes';
 import { strengthTier, isTwoPairPlus } from './strength';
 import { styleOf } from './styles';
-import { aggressionWeight, weightedEquity } from './villain';
+import { villainWeights, weightedEquity } from './villain';
 
 const cards = (s: string) => s.split(' ').map(parseCard);
 const hole = (s: string) => cards(s) as [number, number];
@@ -186,9 +186,21 @@ describe('leak lines', () => {
 
 describe('villain model', () => {
   it("weights a maniac's bluffs far above a nit's", () => {
-    const board = cards('Kd 8s 3c');
-    const air = hole('6h 5h');
-    expect(aggressionWeight(botById('maniac'), air, board, false)).toBeGreaterThan(5 * aggressionWeight(botById('rocky'), air, board, false));
+    // Heads-up: the bot opens the button and bets the flop. How much of what is left is air?
+    const air = (bot: string) => {
+      const rec = {
+        seats: [null, bot], heroSeat: 0, button: 1, bigBlind: 10, board: cards('Kd 8s 3c'),
+        actions: [
+          { seat: 1, street: 'preflop', kind: 'raise', amount: 25, toCall: 5, pot: 15, stack: 995 },
+          { seat: 0, street: 'preflop', kind: 'call', amount: 15, toCall: 15, pot: 35, stack: 990 },
+          { seat: 0, street: 'flop', kind: 'check', amount: 0, toCall: 0, pot: 50, stack: 975 },
+          { seat: 1, street: 'flop', kind: 'raise', amount: 35, toCall: 0, pot: 50, stack: 975 },
+        ],
+      } as unknown as HandRecord;
+      const w = villainWeights(rec, 4, 1);
+      return w(hole('6h 5h')) / w(hole('Kh Qh'));
+    };
+    expect(air('maniac')).toBeGreaterThan(5 * air('rocky'));
   });
 
   it('is exact on the river', () => {
