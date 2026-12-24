@@ -61,6 +61,7 @@ src/
     savedTable.ts    · the table in play (play.table), saved after every action: a hand is its seed
                        plus the actions so far, replayed on resume. Never synced to the cloud
     curves.ts        · everyone's running results, rebuilt from the recorded hands
+    tableStats.ts    · VPIP per player, shown with their profit on every seat
   bots/
     personalities.ts · the 6 bots and their numeric profiles (tightness, aggression, …)
     preflopStrength.ts · Chen-formula starting-hand percentiles + top-X% range builder

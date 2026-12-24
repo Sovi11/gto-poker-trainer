@@ -3198,8 +3198,27 @@ button.status-chip { cursor: pointer; }
   .ledger td, .ledger th { padding-left: 5px; padding-right: 5px; }
   .ledger th { letter-spacing: 0; font-size: 11px; }
   .ledger td:first-child { white-space: normal; }
-  .ledger .in-bb { display: none; }
+  .ledger .in-bb, .ledger .in-vpip { display: none; }
   .log-winner { font-size: 12px; }
+}
+
+/* Profit and VPIP: on each seat (readable even when folded), or in a strip where the seats are tight. */
+.seat-stats { display: flex; justify-content: space-between; gap: 6px; margin: -3px 0 7px; color: #b9c9c0; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.seat-stats .pos { color: #56d364; }
+.seat-stats .neg { color: #ff8a80; }
+.stats-strip { display: none; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 7px 12px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.stats-strip ul { list-style: none; margin: 3px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 3px 10px; }
+.stats-strip li { white-space: nowrap; }
+@media (min-width: 961px) {
+  .seat-abs.folded { opacity: 1; }
+  .seat-abs.folded > :not(.seat-stats) { opacity: 0.4; }
+}
+@media (max-width: 960px) {
+  .seat-stats { display: none; }
+  .stats-strip { display: block; }
+}
+@media (max-width: 520px) {
+  .stats-strip ul { grid-template-columns: repeat(2, auto); }
 }
 
 /* ---------- Paused table and results chart ---------- */

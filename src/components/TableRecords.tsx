@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { joinNames, type HoldemHand, type LogEntry } from '../game/holdem';
 import { botById } from '../bots/personalities';
-import { HandRecord, loadHands } from '../lib/handHistory';
+import type { HandRecord } from '../lib/handHistory';
 import { handText, inBlinds, signed } from '../lib/handText';
 import { loadSessions, netOf, TableSession } from '../lib/ledger';
+import { HERO } from '../lib/curves';
+import { Vpip, vpipText } from '../lib/tableStats';
 import { CardRow } from './Card';
 import { ResultsChart } from './ResultsChart';
 
@@ -14,14 +16,8 @@ const nameOf = (id: string) => botById(id).name;
 const seatName = (h: HandRecord, seat: number) => (h.seats?.[seat] ? nameOf(h.seats[seat]!) : 'You');
 
 /** Under the table: this hand's log, every hand this session, the ledger and everyone's results chart. */
-export function TableRecords({ hand, session, recorded }: { hand: HoldemHand; session: TableSession; recorded: number }) {
+export function TableRecords({ hand, session, hands, vpips }: { hand: HoldemHand; session: TableSession; hands: HandRecord[]; vpips: Record<string, Vpip> }) {
   const [tab, setTab] = useState<Tab>('now');
-  // `recorded` goes up once each finished hand is saved, so this re-reads exactly then.
-  const hands = useMemo(
-    () => loadHands().filter((h) => h.session === session.id),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [session.id, recorded],
-  );
   return (
     <div className="panel table-records">
       <div className="subtabs" role="tablist" aria-label="Table records">
@@ -40,7 +36,7 @@ export function TableRecords({ hand, session, recorded }: { hand: HoldemHand; se
       </div>
       {tab === 'now' && <LiveLog log={hand.log} />}
       {tab === 'hands' && <SessionHands hands={hands} />}
-      {tab === 'ledger' && <Ledger session={session} />}
+      {tab === 'ledger' && <Ledger session={session} vpips={vpips} />}
       {tab === 'chart' && <ResultsChart session={session} hands={hands} />}
     </div>
   );
@@ -133,7 +129,7 @@ function SessionHands({ hands }: { hands: HandRecord[] }) {
   );
 }
 
-function Ledger({ session }: { session: TableSession }) {
+function Ledger({ session, vpips }: { session: TableSession; vpips: Record<string, Vpip> }) {
   const past = useMemo(() => loadSessions().filter((s) => s.id !== session.id), [session.id]);
   const chips = (n: number) => n.toLocaleString('en-US');
   const mine = (s: TableSession) => netOf(s.rows[0]);
@@ -150,28 +146,36 @@ function Ledger({ session }: { session: TableSession }) {
               <th>Stack</th>
               <th>Net</th>
               <th className="in-bb">In BB</th>
+              <th className="in-vpip">VPIP</th>
             </tr>
           </thead>
           <tbody>
-            {session.rows.map((r, i) => (
-              <tr key={r.id} className={i === 0 ? 'you' : ''}>
-                <td>
-                  {i > 0 && <span className="bot-avatar">{botById(r.id).avatar}</span>} {r.name}
-                </td>
-                <td>{r.buyIns}</td>
-                <td>{chips(r.boughtIn)}</td>
-                <td>{chips(r.stack)}</td>
-                <td className={tone(netOf(r))}>{signed(netOf(r))}</td>
-                <td className={`in-bb ${tone(netOf(r))}`}>{inBlinds(netOf(r), session.bigBlind)}</td>
-              </tr>
-            ))}
+            {session.rows.map((r, i) => {
+              const vpip = vpips[i === 0 ? HERO : r.id];
+              return (
+                <tr key={r.id} className={i === 0 ? 'you' : ''}>
+                  <td>
+                    {i > 0 && <span className="bot-avatar">{botById(r.id).avatar}</span>} {r.name}
+                  </td>
+                  <td>{r.buyIns}</td>
+                  <td>{chips(r.boughtIn)}</td>
+                  <td>{chips(r.stack)}</td>
+                  <td className={tone(netOf(r))}>{signed(netOf(r))}</td>
+                  <td className={`in-bb ${tone(netOf(r))}`}>{inBlinds(netOf(r), session.bigBlind)}</td>
+                  <td className="in-vpip">
+                    {vpipText(vpip)} {vpip && <span className="muted small">{vpip.played}/{vpip.hands}</span>}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
       <p className="muted small">
         {session.hands === 0
           ? 'Updates after each hand.'
-          : `After ${session.hands} ${session.hands === 1 ? 'hand' : 'hands'}. What one player wins, another loses, so the nets add up to zero.`}
+          : `After ${session.hands} ${session.hands === 1 ? 'hand' : 'hands'}. What one player wins, another loses, so the nets add up to zero.`}{' '}
+        VPIP is how often a player calls or raises before the flop. Posting a blind doesn’t count.
       </p>
       {past.length > 0 && (
         <>

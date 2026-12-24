@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { HoldemHand, HandConfig, joinNames } from '../game/holdem';
 import { BOTS, botById } from '../bots/personalities';
 import { CardRow } from './Card';
 import { BetControls, TableAction } from './BetControls';
 import { TableRecords } from './TableRecords';
 import { describeHand, evaluateBest } from '../engine/evaluator';
-import { recordFromHand, recordHand } from '../lib/handHistory';
+import { loadHands, recordFromHand, recordHand } from '../lib/handHistory';
 import { inBlinds, signed } from '../lib/handText';
-import { afterHand, netOf, openSession, rebuy, saveSession, TableSession } from '../lib/ledger';
+import { afterHand, LedgerRow, netOf, openSession, rebuy, saveSession, TableSession } from '../lib/ledger';
 import { loadTable, movesOf, pauseTable, SavedTable, saveTable } from '../lib/savedTable';
+import { HERO } from '../lib/curves';
+import { Vpip, vpipByPlayer, vpipText } from '../lib/tableStats';
 import { CoachNote, handNotes, NOTES_VERSION, rankNotes } from '../coach/notes';
 import { ALLIN_VERSIONS, AllinId, isAllinId } from '../allin/versions';
 import { AllinOpponent } from '../allin/opponent';
@@ -170,9 +172,15 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
   // The seed of the hand in play, and which action was last saved.
   const seedRef = useRef(0);
   const savedAtRef = useRef('');
-  // The ledger for this sit-down, and a count of hands saved so the log re-reads.
+  // The ledger for this sit-down, and a count of hands saved so the hands re-read exactly then.
   const [session, setSession] = useState<TableSession>(() => resume?.session ?? openSession(seatsRef.current, BB));
   const [recorded, setRecorded] = useState(0);
+  const hands = useMemo(
+    () => loadHands().filter((h) => h.session === session.id),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session.id, recorded],
+  );
+  const vpips = useMemo(() => vpipByPlayer(hands), [hands]);
   // Heads-up against ALLIN: the bot sits in seat 1 and must see every action,
   // so actions go through a HandFeed. Its decisions are async (lazy-loaded).
   const allinId = botIds.length === 1 && isAllinId(botIds[0]) ? botIds[0] : null;
@@ -393,6 +401,7 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
                 </span>
                 <span className="seat-stack">{p.stack}</span>
               </div>
+              <SeatStats row={session.rows[i]} vpip={vpips[i === 0 ? HERO : p.id]} />
               <div className="seat-cards">
                 {p.hole ? (
                   reveal ? (
@@ -424,13 +433,51 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
         })}
       </div>
 
+      <StatsStrip rows={session.rows} vpips={vpips} />
+
       {hand.isHumanTurn() && <BetControls key={`${handNum}:${hand.actions.length}`} hand={hand} onAct={doAct} />}
 
       {showdown && <Result hand={hand} net={hand.players[0].stack - heroStartRef.current} onNext={nextHand} />}
 
       {showdown && notes && <CoachLine notes={notes} />}
 
-      <TableRecords hand={hand} session={session} recorded={recorded} />
+      <TableRecords hand={hand} session={session} hands={hands} vpips={vpips} />
+    </div>
+  );
+}
+
+// Profit and VPIP this session. Both move when a hand ends. Wide screens show
+// them on every seat; narrow ones have no room there, so a strip sits under the table.
+const Net = ({ row }: { row: LedgerRow }) => {
+  const net = netOf(row);
+  return <span className={net > 0 ? 'pos' : net < 0 ? 'neg' : ''}>{signed(net)}</span>;
+};
+const statsTitle = (row: LedgerRow, vpip?: Vpip) =>
+  `${row.name}: profit this session ${signed(netOf(row))}. ${vpip ? `VPIP: played ${vpip.played} of ${vpip.hands} hands by choice.` : 'VPIP shows after the first hand.'}`;
+
+function SeatStats({ row, vpip }: { row: LedgerRow; vpip?: Vpip }) {
+  return (
+    <div className="seat-stats" title={statsTitle(row, vpip)}>
+      <Net row={row} />
+      <span>VPIP {vpipText(vpip)}</span>
+    </div>
+  );
+}
+
+function StatsStrip({ rows, vpips }: { rows: LedgerRow[]; vpips: Record<string, Vpip> }) {
+  return (
+    <div className="stats-strip">
+      <div className="muted">Profit · VPIP</div>
+      <ul>
+        {rows.map((r, i) => {
+          const vpip = vpips[i === 0 ? HERO : r.id];
+          return (
+            <li key={r.id} title={statsTitle(r, vpip)}>
+              {i === 0 ? <b>You</b> : <span role="img" aria-label={r.name}>{botById(r.id).avatar}</span>} <Net row={r} /> · {vpipText(vpip)}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
