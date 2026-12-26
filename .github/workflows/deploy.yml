@@ -29,13 +29,16 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - uses: actions/configure-pages@v5
+        id: pages
       - run: npm run build
         env:
+          # '/gto-poker-trainer', or empty once the site has a custom domain.
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
           # Optional: set these repo secrets to ship the GitHub Pages build
           # with cloud sync enabled. Absent, the app builds local-only.
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
