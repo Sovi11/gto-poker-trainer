@@ -142,6 +142,7 @@ body {
 
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -2034,6 +2035,8 @@ h3,
 
 .seat-abs {
   position: absolute;
+  left: var(--x);
+  top: var(--y);
   transform: translate(-50%, -50%);
   min-width: 128px;
   max-width: 160px;
@@ -2078,6 +2081,12 @@ h3,
   gap: 4px;
 }
 
+/* beside the chips when there are some */
+.seat-bet + .seat-thinking {
+  left: calc(50% + 32px);
+  transform: none;
+}
+
 .seat-thinking span {
   width: 6px;
   height: 6px;
@@ -2102,7 +2111,7 @@ h3,
 .action-badge {
   position: absolute;
   left: 50%;
-  transform: translateX(-50%);
+  translate: -50% 0; /* not transform: the pop-in animates that, and the badge would jump sideways */
   bottom: -22px;
   font-size: 10.5px;
   font-weight: 700;
@@ -2136,15 +2145,90 @@ h3,
   50% { box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.9), 0 0 34px rgba(212, 175, 55, 0.5); }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 1080px) {
   .table-felt {
     aspect-ratio: auto;
-    height: 420px;
+    height: 452px;
+    margin-top: 14px;
     border-radius: 26px;
   }
+  .table-center {
+    top: 50%;
+  }
+  /* Two rows of three, pinned to the top and bottom edge so they grow away from the board. */
   .seat-abs {
-    min-width: 104px;
-    max-width: 124px;
+    left: var(--phone-x);
+    top: 10px;
+    width: 31%;
+    min-width: 0;
+    max-width: 150px;
+    padding: 7px 6px;
+    transform: translateX(-50%);
+    text-align: center;
+  }
+  .seat-abs.seat-low {
+    top: auto;
+    bottom: 10px;
+  }
+  .seat-abs .seat-head {
+    flex-direction: column;
+    gap: 1px;
+    margin-bottom: 5px;
+    line-height: 1.25;
+  }
+  .seat-abs .seat-cards {
+    display: flex;
+    justify-content: center;
+  }
+  .seat-abs .seat-name {
+    max-width: 100%;
+    font-size: 12.5px;
+    gap: 3px;
+    white-space: nowrap;
+  }
+  .seat-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .name-tail {
+    display: none;
+  }
+  .seat-abs .dealer-btn {
+    position: absolute;
+    top: -5px;
+    right: -4px;
+    width: 17px;
+    height: 17px;
+    font-size: 10.5px;
+  }
+  /* At showdown the hand takes the stack's line, so the seat stays clear of the board. */
+  .seat-abs:has(.seat-made) .seat-stack {
+    display: none;
+  }
+  .seat-abs .seat-made {
+    margin-top: 2px;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+  .seat-abs .win-badge {
+    font-size: 11px;
+    padding: 1px 8px;
+  }
+  .seat-abs:has(.seat-made) .action-badge {
+    display: none;
+  }
+  .seat-abs:has(.seat-made):has(.win-badge) .seat-stack {
+    display: block;
+    visibility: hidden;
+  }
+  .seat-abs:has(.seat-made) .win-badge {
+    top: 23px;
+    bottom: auto;
+  }
+  /* Bottom-row chips and badges sit above the seat, toward the pot. */
+  .seat-low :is(.seat-bet, .action-badge, .seat-thinking, .win-badge) {
+    bottom: auto;
+    top: -23px;
   }
 }
 
@@ -3226,11 +3310,11 @@ button.status-chip { cursor: pointer; }
 .stats-strip { display: none; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 7px 12px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .stats-strip ul { list-style: none; margin: 3px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 3px 10px; }
 .stats-strip li { white-space: nowrap; }
-@media (min-width: 961px) {
+@media (min-width: 1081px) {
   .seat-abs.folded { opacity: 1; }
   .seat-abs.folded > :not(.seat-stats) { opacity: 0.4; }
 }
-@media (max-width: 960px) {
+@media (max-width: 1080px) {
   .seat-stats { display: none; }
   .stats-strip { display: block; }
 }
@@ -3293,3 +3377,33 @@ button.status-chip { cursor: pointer; }
 .chart-legend .bot-avatar { font-size: 15px; }
 .chart-legend b { font-variant-numeric: tabular-nums; }
 .chart-legend [aria-pressed='false'] { opacity: 0.45; text-decoration: line-through; }
+
+/* Phones: table and buttons fit one screen. The menu scrolls away; your buttons stay at the bottom. */
+@media (max-width: 700px) {
+  .topbar { position: static; }
+  .table-felt { height: clamp(404px, 100svh - 236px, 452px); scroll-margin-top: 4px; }
+  .play-view > .action-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 15;
+    padding: 9px 10px calc(9px + env(safe-area-inset-bottom));
+    gap: 8px;
+    box-shadow: 0 -8px 22px rgba(0, 0, 0, 0.28);
+  }
+  .bet-size { gap: 8px; }
+  .raise-presets { flex: 1 1 100%; flex-wrap: nowrap; gap: 6px; }
+  .raise-presets button { flex: 1 1 0; min-width: 0; padding: 8px 2px; white-space: nowrap; }
+  .bet-size input[type='range'] { flex: 1 1 90px; min-width: 80px; }
+  .bet-units { display: none; } /* the quick sizes already say how much of the pot */
+  .bet-odds { font-size: 11.5px; line-height: 1.35; }
+  .result-bar { flex-wrap: nowrap; font-size: 13px; }
+  .result-pots { flex: 1 1 0; min-width: 0; max-height: 76px; overflow-y: auto; }
+  .result-net { flex-direction: column; align-items: flex-start; gap: 0; font-size: 16px; }
+  .result-bar .primary.big { padding: 12px 14px; font-size: 14px; white-space: nowrap; }
+}
+@media (max-width: 700px) and (max-height: 620px) {
+  .bet-odds { display: none; } /* a small phone: the buttons would cover your cards */
+}
+@media (max-height: 500px) {
+  .topbar { position: static; } /* a phone on its side has no height to spare */
+}

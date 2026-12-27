@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { HoldemHand, HandConfig, joinNames } from '../game/holdem';
 import { BOTS, botById } from '../bots/personalities';
 import { CardRow } from './Card';
@@ -378,7 +378,7 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
         </button>
       </div>
 
-      <div className="table-felt">
+      <div className="table-felt" ref={showTable}>
         <div className="table-center">
           <CardRow cards={padBoard(hand.board)} dealt />
           <div className="pot-chip">Pot {showdown ? hand.results.reduce((sum, r) => sum + r.amount, 0) : hand.pot}</div>
@@ -389,15 +389,17 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
           const { chips, main, split } = won[i];
           const reveal = p.isHuman || showdown;
           const pos = seatPosition(i, hand.players.length);
+          // The badge says the amount too ("CALL 10"), so the chips show only until there is one.
+          const badge = isCurrent || chips > 0 ? null : p.lastAction;
           return (
             <div
               key={p.id}
-              className={`seat seat-abs ${i === 0 ? 'seat-hero' : ''} ${p.folded ? 'folded' : ''} ${isCurrent ? 'to-act' : ''} ${main ? 'winner' : chips > 0 ? 'side-winner' : ''}`}
-              style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+              className={`seat seat-abs ${i === 0 ? 'seat-hero' : ''} ${pos.low ? 'seat-low' : ''} ${p.folded ? 'folded' : ''} ${isCurrent ? 'to-act' : ''} ${main ? 'winner' : chips > 0 ? 'side-winner' : ''}`}
+              style={{ '--x': `${pos.x}%`, '--y': `${pos.y}%`, '--phone-x': `${pos.phoneX}%` } as CSSProperties}
             >
               <div className="seat-head">
                 <span className="seat-name">
-                  {!p.isHuman && botById(p.bot!.id).avatar} {p.name}
+                  {!p.isHuman && botById(p.bot!.id).avatar} <SeatName name={p.name} />
                   {hand.buttonIndex === i && <span className="dealer-btn">D</span>}
                 </span>
                 <span className="seat-stack">{p.stack}</span>
@@ -415,7 +417,7 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
               {showdown && contested && !p.folded && p.hole && (
                 <div className="seat-made">{describeHand(evaluateBest([...p.hole, ...hand.board]))}</div>
               )}
-              {p.committed > 0 && !showdown && <div className="seat-bet">{p.committed}</div>}
+              {p.committed > 0 && !showdown && !badge && <div className="seat-bet">{p.committed}</div>}
               {isCurrent && !p.isHuman && (
                 <div className="seat-thinking" aria-label="thinking">
                   <span />
@@ -423,7 +425,7 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
                   <span />
                 </div>
               )}
-              {p.lastAction && !isCurrent && chips === 0 && <div className={`action-badge ${p.lastAction === 'FOLD' ? 'is-fold' : ''}`}>{p.lastAction}</div>}
+              {badge && <div className={`action-badge ${badge === 'FOLD' ? 'is-fold' : ''}`}>{badge}</div>}
               {chips > 0 && (
                 <div className={`win-badge ${main ? '' : 'side'}`}>
                   {main ? (split ? 'Splits' : 'Wins') : 'Side pot'} {chips}
@@ -544,33 +546,58 @@ function Result({ hand, net, onNext }: { hand: HoldemHand; net: number; onNext: 
   );
 }
 
-// Seat coordinates (%) around the oval. Index 0 is always the hero (bottom
-// center); bots spread along the top arc, left to right.
-function seatPosition(index: number, count: number): { x: number; y: number } {
-  if (index === 0) return { x: 50, y: 84 };
-  const arcs: Record<number, { x: number; y: number }[]> = {
-    2: [{ x: 50, y: 12 }],
+/** On a phone, sitting down brings the table to the top of the screen, so it and your buttons are both in view. */
+function showTable(felt: HTMLElement | null) {
+  if (window.matchMedia('(max-width: 700px)').matches) felt?.scrollIntoView({ block: 'start' });
+}
+
+/** "Sharon the Shark" shortens to "Sharon" where seats are narrow. */
+function SeatName({ name }: { name: string }) {
+  const short = name.replace(/ (the .+|Station)$/, '');
+  return (
+    <span className="seat-label">
+      {short}
+      <span className="name-tail">{name.slice(short.length)}</span>
+    </span>
+  );
+}
+
+interface SeatSpot {
+  /** Centre of the seat on the wide oval, in %. */
+  x: number;
+  y: number;
+  /** On a phone the seats stand in two rows, above and below the board: how far across, in %. */
+  phoneX: number;
+  /** In the phone's bottom row, beside you. */
+  low?: boolean;
+}
+
+// Index 0 is always the hero (bottom center); bots spread along the top arc, left to right.
+function seatPosition(index: number, count: number): SeatSpot {
+  if (index === 0) return { x: 50, y: 84, phoneX: 50, low: true };
+  const arcs: Record<number, SeatSpot[]> = {
+    2: [{ x: 50, y: 12, phoneX: 50 }],
     3: [
-      { x: 26, y: 14 },
-      { x: 74, y: 14 },
+      { x: 26, y: 14, phoneX: 27 },
+      { x: 74, y: 14, phoneX: 73 },
     ],
     4: [
-      { x: 14, y: 28 },
-      { x: 50, y: 10 },
-      { x: 86, y: 28 },
+      { x: 14, y: 28, phoneX: 17 },
+      { x: 50, y: 10, phoneX: 50 },
+      { x: 86, y: 28, phoneX: 83 },
     ],
     5: [
-      { x: 11, y: 34 },
-      { x: 30, y: 11 },
-      { x: 70, y: 11 },
-      { x: 89, y: 34 },
+      { x: 11, y: 34, phoneX: 17, low: true },
+      { x: 30, y: 11, phoneX: 27 },
+      { x: 70, y: 11, phoneX: 73 },
+      { x: 89, y: 34, phoneX: 83, low: true },
     ],
     6: [
-      { x: 9, y: 38 },
-      { x: 26, y: 12 },
-      { x: 50, y: 8 },
-      { x: 74, y: 12 },
-      { x: 91, y: 38 },
+      { x: 9, y: 38, phoneX: 17, low: true },
+      { x: 26, y: 12, phoneX: 17 },
+      { x: 50, y: 8, phoneX: 50 },
+      { x: 74, y: 12, phoneX: 83 },
+      { x: 91, y: 38, phoneX: 83, low: true },
     ],
   };
   const arc = arcs[count] ?? arcs[6];
