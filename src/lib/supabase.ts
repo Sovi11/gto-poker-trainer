@@ -9,7 +9,8 @@ const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
 export function supabaseEnabled(): boolean {
-  return Boolean(url && anonKey);
+  // Sign-in only works from the https address, so plain http stays local-only.
+  return Boolean(url && anonKey) && globalThis.isSecureContext !== false;
 }
 
 let clientPromise: Promise<SupabaseClient> | null = null;
@@ -20,7 +21,8 @@ export function getSupabase(): Promise<SupabaseClient> {
   if (!clientPromise) {
     clientPromise = import('@supabase/supabase-js').then(({ createClient }) =>
       // detectSessionInUrl picks the tokens out of the magic-link redirect.
-      createClient(url, anonKey, { auth: { detectSessionInUrl: true, flowType: 'pkce' } }),
+      // The project is shared with another app; ours is all in schema `poker`.
+      createClient(url, anonKey, { db: { schema: 'poker' }, auth: { detectSessionInUrl: true, flowType: 'pkce' } }) as unknown as SupabaseClient,
     );
   }
   return clientPromise;
@@ -32,12 +34,22 @@ export async function getSession(): Promise<Session | null> {
   return data.session;
 }
 
+const returnTo = (): string => window.location.origin + import.meta.env.BASE_URL;
+
+/** Leaves for Google and comes back signed in. */
+export async function signInWithGoogle(): Promise<void> {
+  const supabase = await getSupabase();
+  const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: returnTo() } });
+  if (error) throw error;
+}
+
 /** Send the magic link. Resolves when the email is queued, not when clicked. */
 export async function signInWithEmail(email: string): Promise<void> {
   const supabase = await getSupabase();
   const { error } = await supabase.auth.signInWithOtp({
     email,
-    options: { emailRedirectTo: window.location.origin + import.meta.env.BASE_URL },
+    // A neutral name for new accounts: the shared project would otherwise use the start of the address.
+    options: { emailRedirectTo: returnTo(), data: { display_name: 'Player' } },
   });
   if (error) throw error;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { AVATARS, Profile, activateProfile, createProfile, deleteProfile, listProfiles } from '../lib/profiles';
-import { getSession, onAuthChange, signInWithEmail, signOut, supabaseEnabled } from '../lib/supabase';
+import { getSession, onAuthChange, signInWithEmail, signInWithGoogle, signOut, supabaseEnabled } from '../lib/supabase';
 import { fetchRemoteProfile, getCloudLink, setCloudLink } from '../lib/sync';
 
 // The sign-in screen. Deliberately not a password form: everything is stored in
@@ -104,7 +104,7 @@ export function ProfileGate({ onPick }: { onPick: (id: string) => void }) {
 
         <p className="gate-note muted small">
           {supabaseEnabled()
-            ? 'Profiles live in this browser. Add your email to sync one across devices — otherwise nothing leaves this machine.'
+            ? 'Without signing in, profiles and hands stay in this browser only.'
             : 'Profiles are stored in this browser only — no account, no password, nothing sent anywhere. Anyone using this computer can switch between them.'}
         </p>
       </div>
@@ -154,7 +154,8 @@ function CloudSection({ onRestored }: { onRestored: (id: string) => void }) {
       if (!live) return;
       setRestoring(false);
       if (!meta) return; // brand-new account — it links to the first profile played
-      const p = createProfile(meta.name, meta.avatar);
+      // Same name already here: that is this player, so keep one profile and merge into it.
+      const p = listProfiles().find((x) => x.name === meta.name) ?? createProfile(meta.name, meta.avatar);
       setCloudLink({ uid, profileId: p.id });
       onRestored(p.id);
     });
@@ -162,6 +163,18 @@ function CloudSection({ onRestored }: { onRestored: (id: string) => void }) {
       live = false;
     };
   }, [session, onRestored]);
+
+  const google = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await signInWithGoogle(); // leaves the page
+    } catch {
+      setBusy(false);
+      setError('Could not reach Google sign-in. Try again.');
+    }
+  };
 
   const send = async () => {
     const clean = email.trim();
@@ -186,7 +199,7 @@ function CloudSection({ onRestored }: { onRestored: (id: string) => void }) {
     return (
       <div className="gate-cloud">
         <p className="muted small">
-          ☁ Signed in as <strong>{session.user.email}</strong>
+          Signed in as <strong>{session.user.email}</strong>
           {synced ? ` — syncing “${synced.name}”` : restoring ? ' — restoring your profile…' : ''}
         </p>
         <button
@@ -205,10 +218,13 @@ function CloudSection({ onRestored }: { onRestored: (id: string) => void }) {
   return (
     <div className="gate-cloud">
       {sent ? (
-        <p className="muted small">☁ Link sent — open the email on this device to finish signing in.</p>
+        <p className="muted small">Link sent. Open it in this same browser to finish signing in.</p>
       ) : (
         <>
-          <p className="muted small">Play on more than one device? Sync a profile with just your email:</p>
+          <p className="muted small">Sign in to save your hands and progress, and get them back on any device.</p>
+          <button className="primary gate-google" disabled={busy} onClick={() => void google()}>
+            Continue with Google
+          </button>
           <div className="gate-cloud-row">
             <input
               type="email"
@@ -217,7 +233,7 @@ function CloudSection({ onRestored }: { onRestored: (id: string) => void }) {
               onChange={(e) => setEmail(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void send()}
             />
-            <button className="primary" disabled={busy} onClick={() => void send()}>
+            <button disabled={busy} onClick={() => void send()}>
               {busy ? 'Sending…' : 'Email me a sign-in link'}
             </button>
           </div>

@@ -24,7 +24,7 @@ export interface TableSession {
   rows: LedgerRow[];
 }
 
-const KEY = 'play.sessions';
+export const SESSIONS_KEY = 'play.sessions';
 const MAX_SESSIONS = 200;
 
 export function openSession(players: { id: string; name: string; stack: number }[], bigBlind: number, now = Date.now()): TableSession {
@@ -55,11 +55,21 @@ export const netOf = (r: LedgerRow): number => r.stack - r.boughtIn;
 
 /** Saved sessions, newest first. */
 export function loadSessions(): TableSession[] {
-  return readProfile<TableSession[]>(KEY, []);
+  return readProfile<TableSession[]>(SESSIONS_KEY, []);
 }
 
 /** Add or update a session. One with no finished hand is not worth keeping. */
 export function saveSession(s: TableSession): void {
   if (s.hands === 0) return;
-  writeProfile(KEY, [s, ...loadSessions().filter((x) => x.id !== s.id)].slice(0, MAX_SESSIONS));
+  writeProfile(SESSIONS_KEY, [s, ...loadSessions().filter((x) => x.id !== s.id)].slice(0, MAX_SESSIONS));
+}
+
+/** Sessions from two devices, newest first. The copy with more hands wins when both have one. */
+export function mergeSessions(a: TableSession[], b: TableSession[]): TableSession[] {
+  const byId = new Map<string, TableSession>();
+  for (const s of [...a, ...b]) {
+    const had = byId.get(s.id);
+    if (!had || s.hands > had.hands) byId.set(s.id, s);
+  }
+  return [...byId.values()].sort((x, y) => y.lastAt - x.lastAt).slice(0, MAX_SESSIONS);
 }

@@ -71,7 +71,7 @@ function CloudChip({ cloud, onSignIn }: { cloud: Cloud; onSignIn: () => void }) 
   if (cloud.status === 'signedOut' || cloud.status === 'disabled') {
     return (
       <button className="cloud-chip" onClick={onSignIn} title="Sign in to sync your progress across devices">
-        ☁ Sign in
+        Sign in
       </button>
     );
   }
@@ -84,7 +84,7 @@ function CloudChip({ cloud, onSignIn }: { cloud: Cloud; onSignIn: () => void }) 
         if (confirm('Sign out? Your progress stays on this device and in the cloud.')) void cloud.signOut();
       }}
     >
-      ☁ {label}
+      {label}
     </button>
   );
 }

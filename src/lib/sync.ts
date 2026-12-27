@@ -1,6 +1,9 @@
 import { listKeys, loadJSON, saveJSON, setWriteListener } from './storage';
 import { getSupabase } from './supabase';
 import { TABLE_KEY } from './savedTable';
+import { HANDS_DELETED_KEY, HANDS_KEY } from './handHistory';
+import { HANDS_SEEN_KEY, pullHands, pushHands } from './handSync';
+import { SESSIONS_KEY, mergeSessions, type TableSession } from './ledger';
 
 // Cloud sync: mirrors the active profile's localStorage keyspace into one
 // Supabase row, last-write-wins per key.
@@ -20,7 +23,9 @@ export type Envelope = Record<string, Stamped>;
 /** Timestamp bookkeeping lives under this scoped key and never syncs. */
 const TS_KEY = '__sync_ts';
 /** Keys that stay on this device. The table in play changes with every action, and two devices must not swap it mid-hand. */
-const LOCAL_ONLY = new Set([TS_KEY, TABLE_KEY]);
+const LOCAL_ONLY = new Set([TS_KEY, TABLE_KEY, HANDS_KEY, HANDS_DELETED_KEY, HANDS_SEEN_KEY]);
+/** Not in the blob, but a change to them still has to reach the cloud: hands sync row by row (lib/handSync). */
+const HAND_KEYS = new Set([HANDS_KEY, HANDS_DELETED_KEY]);
 const PUSH_DEBOUNCE_MS = 2000;
 
 export interface MergeResult {
@@ -41,6 +46,14 @@ export function mergeStates(local: Envelope, remote: Envelope): MergeResult {
     if (LOCAL_ONLY.has(k)) continue;
     const l = local[k];
     const r = remote[k];
+    if (k === SESSIONS_KEY && l && r) {
+      // Sessions from two devices add up; neither list replaces the other.
+      const v = mergeSessions(l.v as TableSession[], r.v as TableSession[]);
+      merged[k] = { v, t: Math.max(l.t, r.t) };
+      if (JSON.stringify(v) !== JSON.stringify(l.v)) remoteWon.push(k);
+      if (v.length !== (r.v as TableSession[]).length || l.t > r.t) pushNeeded = true;
+      continue;
+    }
     if (l && (!r || l.t >= r.t)) {
       merged[k] = l;
       if (!r || l.t > r.t) pushNeeded = true;
@@ -111,6 +124,14 @@ let pushTimer: number | null = null;
 let dirty = false;
 let applyingRemote = false;
 
+/** Write without hearing about it ourselves. */
+function writeQuietly(key: string, value: unknown): void {
+  const was = applyingRemote;
+  applyingRemote = true;
+  saveJSON(key, value);
+  applyingRemote = was;
+}
+
 async function pushNow(): Promise<void> {
   if (!active) return;
   const { uid, profileId, profileMeta } = active;
@@ -125,6 +146,7 @@ async function pushNow(): Promise<void> {
       updated_at: new Date().toISOString(),
     });
     if (error) throw error;
+    await pushHands(supabase, uid, profileId, writeQuietly);
     setStatus(dirty ? 'syncing' : 'synced');
     if (dirty) schedulePush(); // writes landed while we were in flight
   } catch {
@@ -146,6 +168,10 @@ function handleWrite(key: string): void {
   const prefix = scopePrefix(active.profileId);
   if (!key.startsWith(prefix)) return; // bare keys (theme, profile list) stay local
   const short = key.slice(prefix.length);
+  if (HAND_KEYS.has(short)) {
+    dirty = true;
+    schedulePush();
+  }
   if (LOCAL_ONLY.has(short)) return;
   const ts = loadTs(active.profileId);
   ts[short] = Date.now();
@@ -198,12 +224,15 @@ export async function startSync(
       }
       changed = true;
     }
+    if (await pullHands(supabase, uid, profileId, writeQuietly)) changed = true;
     if (pushNeeded || !row) {
       await pushNow();
     } else {
+      await pushHands(supabase, uid, profileId, writeQuietly);
       setStatus('synced');
     }
   } catch {
+    dirty = true; // try again on the next write or when the tab regains focus
     setStatus('offline');
   }
   return changed;

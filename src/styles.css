@@ -2938,6 +2938,10 @@ h3,
 .gate-cloud p {
   margin: 0 0 10px;
 }
+.gate-google {
+  width: 100%;
+  margin-bottom: 10px;
+}
 .gate-cloud-row {
   display: flex;
   gap: 8px;
@@ -2946,6 +2950,19 @@ h3,
 .gate-cloud-row input {
   flex: 1 1 180px;
   min-width: 0;
+}
+.gate-cloud-row input,
+.gate-cloud-row button {
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.16));
+  border-radius: 8px;
+}
+.gate-cloud-row button {
+  cursor: pointer;
 }
 .gate-error {
   margin: 8px 0 0;

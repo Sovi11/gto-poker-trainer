@@ -76,16 +76,24 @@ export function setCoachNotes(id: string, coach: NonNullable<HandRecord['coach']
   saveHands(loadHands().map((h) => (h.id === id ? { ...h, coach } : h)));
 }
 
-const KEY = 'play.hands';
+export const HANDS_KEY = 'play.hands';
+/** Hands deleted here that the cloud copy still has to forget (see lib/handSync). */
+export const HANDS_DELETED_KEY = 'play.handsDeleted';
 /** Cap the log so localStorage cannot grow without bound during a long grind. */
 const MAX_HANDS = 500;
 
 export function loadHands(): HandRecord[] {
-  return readProfile<HandRecord[]>(KEY, []);
+  return readProfile<HandRecord[]>(HANDS_KEY, []);
 }
 
 export function saveHands(hands: HandRecord[]): void {
-  writeProfile(KEY, hands);
+  writeProfile(HANDS_KEY, hands);
+}
+
+/** Drop the oldest unstarred hands beyond the cap — a saved hand should never disappear. */
+export function trimHands(all: HandRecord[]): HandRecord[] {
+  let unstarred = 0;
+  return all.length <= MAX_HANDS ? all : all.filter((h) => h.starred || unstarred++ < MAX_HANDS);
 }
 
 export function recordHand(rec: Omit<HandRecord, 'id' | 'starred'>): HandRecord {
@@ -96,22 +104,7 @@ export function recordHand(rec: Omit<HandRecord, 'id' | 'starred'>): HandRecord 
   };
   const all = loadHands();
   all.unshift(hand); // newest first
-  // Trim unstarred history only — a saved hand should never disappear.
-  if (all.length > MAX_HANDS) {
-    const keep: HandRecord[] = [];
-    let unstarred = 0;
-    for (const h of all) {
-      if (h.starred) {
-        keep.push(h);
-      } else if (unstarred < MAX_HANDS) {
-        keep.push(h);
-        unstarred++;
-      }
-    }
-    saveHands(keep);
-  } else {
-    saveHands(all);
-  }
+  saveHands(trimHands(all));
   return hand;
 }
 
@@ -123,12 +116,20 @@ export function setNote(id: string, note: string): void {
   saveHands(loadHands().map((h) => (h.id === id ? { ...h, note } : h)));
 }
 
+/** Remove hands for good, here and (once signed in) in the cloud. */
+function removeHands(drop: (h: HandRecord) => boolean): void {
+  const all = loadHands();
+  const ids = all.filter(drop).map((h) => h.id);
+  writeProfile(HANDS_DELETED_KEY, [...readProfile<string[]>(HANDS_DELETED_KEY, []), ...ids].slice(-2000));
+  saveHands(all.filter((h) => !drop(h)));
+}
+
 export function deleteHand(id: string): void {
-  saveHands(loadHands().filter((h) => h.id !== id));
+  removeHands((h) => h.id === id);
 }
 
 export function clearHands(): void {
-  saveHands(loadHands().filter((h) => h.starred));
+  removeHands((h) => !h.starred);
 }
 
 // ---------------------------------------------------------------------------

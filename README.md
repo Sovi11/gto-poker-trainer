@@ -5,10 +5,10 @@ Learn the math. Grind the bots. Print.
 A single-page web app for learning **Game-Theory-Optimal (GTO) poker** and putting it
 into practice against AI opponents — each with a distinct, exploitable personality.
 Everything runs in the browser. Accounts are optional: add a Supabase project and
-players can sign in with a magic link to sync progress across devices — without one,
+players can sign in with Google or an emailed link to sync hands and progress across devices — without one,
 the app is fully local and makes no network calls.
 
-**▶ Play it live: https://sovi11.github.io/gto-poker-trainer/**
+**▶ Play it live: https://foldcalljam.com/**
 
 Free and open-source (MIT). Runs in your browser; signing in is optional and only exists to sync your own progress.
 
@@ -60,7 +60,7 @@ grind uninterrupted.
 Or go heads-up against **ALLIN**, the bot built on this engine for the Chipzen AI poker arena, in
 its three public builds (tags `allin-original`, `allin-hybrid`, `allin-v2`). It runs entirely in
 your browser. Link straight to a table with `?play=allin-v2` (or `allin-hybrid`, `allin-original`):
-https://sovi11.github.io/gto-poker-trainer/?play=allin-v2
+https://foldcalljam.com/?play=allin-v2
 
 ## Getting started
 
@@ -106,9 +106,9 @@ localStorage. To enable **cross-device sync** (email magic-link login) and the
 1. Create a free project at [supabase.com](https://supabase.com).
 2. In the SQL editor, paste and run [`supabase/schema.sql`](supabase/schema.sql)
    (tables + row-level security + the counter RPC).
-3. In **Authentication → URL Configuration**, set the Site URL to where you
-   host the app and add `http://localhost:5173` to the redirect allowlist for
-   local dev.
+3. In **Authentication → URL Configuration**, add where you host the app (and
+   `http://localhost:5173` for local dev) to the redirect allowlist. Turn on the
+   Google provider, and add `poker` to **Data API → Exposed schemas**.
 4. Copy `.env.example` to `.env.local` and fill in the project URL and anon
    key from **Project Settings → Data API**.
 
