@@ -3407,3 +3407,9 @@ button.status-chip { cursor: pointer; }
 @media (max-height: 500px) {
   .topbar { position: static; } /* a phone on its side has no height to spare */
 }
+
+/* ---------- Hands from another address (Stats) ---------- */
+.move-hands h3 { margin: 0 0 6px; }
+.move-hands .btn-row { flex-wrap: wrap; margin-bottom: 0; }
+.move-hands [role='status']:not(:empty) { margin: 12px 0 0; }
+.move-hands [role='status']:empty { margin: 0; }

@@ -16,6 +16,7 @@ import {
   statsByBot,
 } from '../lib/handHistory';
 import { CardRow } from './Card';
+import { MoveHands } from './MoveHands';
 
 type Tab = 'overview' | 'bots' | 'hands' | 'saved';
 
@@ -27,6 +28,9 @@ export function StatsView() {
 
   const stats = useMemo(() => computeStats(hands), [hands]);
 
+  // The key keeps it mounted, message and popup included, when the first hands arrive and the page around it changes.
+  const moveHands = <MoveHands key="move" hands={hands.length} onAdded={refresh} />;
+
   if (hands.length === 0) {
     return (
       <div className="view">
@@ -37,6 +41,7 @@ export function StatsView() {
             every hand you play, ready to save and analyze.
           </p>
         </div>
+        {moveHands}
       </div>
     );
   }
@@ -61,6 +66,7 @@ export function StatsView() {
       {tab === 'bots' && <ByBot hands={hands} />}
       {tab === 'hands' && <HandList hands={hands} onChange={refresh} />}
       {tab === 'saved' && <HandList hands={hands.filter((h) => h.starred)} onChange={refresh} savedOnly />}
+      {tab === 'overview' && moveHands}
     </div>
   );
 }

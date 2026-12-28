@@ -62,6 +62,10 @@ src/
     handText.ts      · plain-text hand logs for copy / download
     savedTable.ts    · the table in play (play.table), saved after every action: a hand is its seed
                        plus the actions so far, replayed on resume. Never synced to the cloud
+    moveHands.ts     · copies hands in from another address (the old github.io site through a popup, or a
+                       file): checks every field, adds only what is missing, all or nothing when storage
+                       is full. The popup page is poker-lab/public/move-hands.html; the message format
+                       and the two addresses must match in both repos
     curves.ts        · everyone's running results, rebuilt from the recorded hands
     tableStats.ts    · VPIP per player, shown with their profit on every seat; heroHabits() is how
                        you have been playing, which the thinking bots pick up on
@@ -159,6 +163,8 @@ src/
   (every action legal, chips conserved), the per-version switches, and the decoded preflop model.
 - `lib/savedTable.test.ts` — a hand rebuilt from its seed and actions matches at every step, and
   the results chart matches every stack change.
+- `lib/moveHands.test.ts` — real hands arrive unchanged, a second copy adds nothing, damaged input is
+  refused, a full browser changes nothing, and only the old page's window is listened to.
 - `lib/deepLink.test.ts` — the `?play=<bot id>` deep link (e.g. `?play=allin-v2`).
 
 CI (`.github/workflows/ci.yml`) runs typecheck → test → build on every push/PR.

@@ -1,6 +1,7 @@
 import { Card } from '../engine/cards';
 import type { ActionEvent, HoldemHand, PotResult } from '../game/holdem';
 import { readProfile, writeProfile } from './profiles';
+import { scopedKey, trySaveJSON } from './storage';
 
 // Every hand played against the bots is recorded for the active profile, so
 // stats and saved hands are just queries over this one log.
@@ -79,8 +80,8 @@ export function setCoachNotes(id: string, coach: NonNullable<HandRecord['coach']
 export const HANDS_KEY = 'play.hands';
 /** Hands deleted here that the cloud copy still has to forget (see lib/handSync). */
 export const HANDS_DELETED_KEY = 'play.handsDeleted';
-/** Cap the log so localStorage cannot grow without bound during a long grind. */
-const MAX_HANDS = 500;
+/** Cap the log so localStorage cannot grow without bound during a long grind. A hand is about 3,000 characters; the browser allows about 5 million in all. */
+export const MAX_HANDS = 1000;
 
 export function loadHands(): HandRecord[] {
   return readProfile<HandRecord[]>(HANDS_KEY, []);
@@ -88,6 +89,11 @@ export function loadHands(): HandRecord[] {
 
 export function saveHands(hands: HandRecord[]): void {
   writeProfile(HANDS_KEY, hands);
+}
+
+/** Save the log. False when it does not fit; the stored log is then unchanged. */
+export function trySaveHands(hands: HandRecord[]): boolean {
+  return trySaveJSON(scopedKey(HANDS_KEY), hands);
 }
 
 /** Drop the oldest unstarred hands beyond the cap — a saved hand should never disappear. */
@@ -102,9 +108,14 @@ export function recordHand(rec: Omit<HandRecord, 'id' | 'starred'>): HandRecord 
     id: `${rec.ts.toString(36)}${Math.floor(Math.random() * 1e5).toString(36)}`,
     starred: false,
   };
-  const all = loadHands();
-  all.unshift(hand); // newest first
-  saveHands(trimHands(all));
+  let all = trimHands([hand, ...loadHands()]); // newest first
+  // Storage full (several players share it): let the oldest unsaved hands go rather than lose this one.
+  while (!trySaveHands(all)) {
+    const spare = all.filter((h) => !h.starred && h !== hand);
+    if (spare.length === 0) break;
+    const drop = new Set(spare.slice(-Math.ceil(all.length / 10)));
+    all = all.filter((h) => !drop.has(h));
+  }
   return hand;
 }
 

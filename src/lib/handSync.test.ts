@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clearHands, deleteHand, loadHands, saveHands, setNote, setStarred, type HandRecord } from './handHistory';
+import { MAX_HANDS, clearHands, deleteHand, loadHands, saveHands, setNote, setStarred, type HandRecord } from './handHistory';
 import { mergeHands, pullHands, pushHands } from './handSync';
 import { mergeSessions, type TableSession } from './ledger';
 import { mergeStates } from './sync';
@@ -125,12 +125,12 @@ describe('hand sync', () => {
   });
 
   it('keeps everything in the cloud when this device trims to its cap', async () => {
-    play(1, 500);
+    play(1, MAX_HANDS);
     await sync();
-    saveHands(mergeHands(loadHands(), Array.from({ length: 40 }, (_, i) => hand(501 + i))));
+    saveHands(mergeHands(loadHands(), Array.from({ length: 40 }, (_, i) => hand(MAX_HANDS + 1 + i))));
     await sync();
-    expect(loadHands()).toHaveLength(500);
-    expect(db.rows).toHaveLength(540);
+    expect(loadHands()).toHaveLength(MAX_HANDS);
+    expect(db.rows).toHaveLength(MAX_HANDS + 40);
     expect(await sync()).toBe(false); // the trimmed ones are not fetched back
   });
 

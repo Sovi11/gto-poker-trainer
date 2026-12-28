@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { HANDS_DELETED_KEY, HANDS_KEY, trimHands, type HandRecord } from './handHistory';
-import { loadJSON } from './storage';
+import { HANDS_DELETED_KEY, HANDS_KEY, MAX_HANDS, trimHands, type HandRecord } from './handHistory';
+import { loadJSON, saveJSON, scopedKey } from './storage';
 
 // Hands sync one row each (table `hands`), not as part of the player_state
 // blob: hands played on two devices add up instead of overwriting each other,
@@ -32,6 +32,15 @@ export function hashHand(h: HandRecord): number {
   return 4294967296 * (2097151 & b) + (a >>> 0);
 }
 
+/** Hands put back here on purpose: stop deleting them in the cloud, and send them again. */
+export function restoreHands(ids: string[]): void {
+  const back = new Set(ids);
+  const deleted = loadJSON<string[]>(scopedKey(HANDS_DELETED_KEY), []);
+  if (deleted.some((id) => back.has(id))) saveJSON(scopedKey(HANDS_DELETED_KEY), deleted.filter((id) => !back.has(id)));
+  const seen = loadJSON<Seen | null>(scopedKey(HANDS_SEEN_KEY), null);
+  if (seen) saveJSON(scopedKey(HANDS_SEEN_KEY), { ...seen, m: Object.fromEntries(Object.entries(seen.m).filter(([id]) => !back.has(id))) } satisfies Seen);
+}
+
 /** Hands to upload: never sent, or edited here since they were. */
 export function handsToPush(local: HandRecord[], seen: Seen['m']): HandRecord[] {
   return local.filter((h) => !seen[h.id] || seen[h.id][1] !== hashHand(h));
@@ -59,7 +68,7 @@ export function mergeHands(local: HandRecord[], pulled: HandRecord[]): HandRecor
   return trimHands([...byId.values()].sort((a, b) => b.ts - a.ts));
 }
 
-const LIST_LIMIT = 500;
+const LIST_LIMIT = MAX_HANDS;
 const CHUNK = 100;
 const chunks = <T>(xs: T[]): T[][] => Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) => xs.slice(i * CHUNK, (i + 1) * CHUNK));
 

@@ -26,15 +26,37 @@ export function loadJSON<T>(key: string, fallback: T): T {
   }
 }
 
-export function saveJSON(key: string, value: unknown): void {
+/** Save a value. False when the browser refused it: storage is full, or this is a private window. */
+export function trySaveJSON(key: string, value: unknown): boolean {
   const s = backend();
-  if (!s) return;
+  if (!s) return false;
+  let saved = true;
   try {
     s.setItem(PREFIX + key, JSON.stringify(value));
   } catch {
-    /* quota exceeded / private mode — persistence is best-effort */
+    saved = false; // the old value is still there
   }
   writeListener?.(key, value);
+  return saved;
+}
+
+/** Best-effort save, for values the app can live without. */
+export function saveJSON(key: string, value: unknown): void {
+  trySaveJSON(key, value);
+}
+
+/** Whether this many more characters would still fit. */
+export function hasRoom(chars: number): boolean {
+  const s = backend();
+  if (!s) return false;
+  try {
+    s.setItem(`${PREFIX}__room`, 'x'.repeat(chars));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    removeKey('__room');
+  }
 }
 
 // The cloud sync engine registers here to hear about every write. Kept as a
