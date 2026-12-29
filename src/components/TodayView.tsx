@@ -3,7 +3,7 @@ import { BOTS, botById } from '../bots/personalities';
 import { bandText, coachReport, lineTitle } from '../coach/leaks';
 import { allLessons } from '../data/lessons';
 import { DailyStreak, EMPTY_STREAK, dailyNumber, mindclubUrl, nextStreak, shareText } from '../drills/daily';
-import { DailySpot, actualActionLabel, briefingLines, pickDaily, storySoFar } from '../lib/dailyHand';
+import { DailySpot, actualActionLabel, briefingLines, facing, pickDaily, storySoFar } from '../lib/dailyHand';
 import { DailyChoice, fetchDailyVotes, recordDailyVote } from '../lib/dailyVotes';
 import { loadHands } from '../lib/handHistory';
 import { cachedLibrary, loadLibrary } from '../lib/handLibrary';
@@ -170,7 +170,9 @@ function DailyHand({ day, spot }: { day: number; spot: DailySpot }) {
           pot={done ? state.effectivePot : state.pot}
           showCards={(i) => i === seat || (done && choice !== null) || state.shown[i]}
           showRealNames={done && choice !== null && !hand.anon}
+          yourTurn={deciding}
         />
+        {deciding && <p className="hotd-facing">{facing(spot)}</p>}
         {deciding && <MoveButtons hand={hand} step={frozenStep} onPick={answer} />}
         {!done && !deciding && (
           <p className="hotd-playing muted">

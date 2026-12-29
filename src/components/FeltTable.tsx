@@ -13,6 +13,7 @@ export function FeltTable({
   pot,
   showCards,
   showRealNames = false,
+  yourTurn = false,
 }: {
   hand: Hand;
   seat: number;
@@ -21,6 +22,8 @@ export function FeltTable({
   pot: number;
   showCards: (i: number) => boolean;
   showRealNames?: boolean;
+  /** You have to act: your last action is old news, and its badge would sit between the board and your cards. */
+  yourTurn?: boolean;
 }) {
   const n = hand.players.length;
   const money = (x: number) => moneyText(hand, x);
@@ -35,7 +38,7 @@ export function FeltTable({
       {hand.players.map((name, i) => {
         const cards = showCards(i) ? hand.hole[i] : null;
         const out = state.folded[i];
-        const badge = state.lastAction[i];
+        const badge = yourTurn && i === seat ? null : state.lastAction[i];
         return (
           <div
             key={i}

@@ -93,7 +93,7 @@ function SessionHands({ hands }: { hands: HandRecord[] }) {
   return (
     <>
       <div className="records-head">
-        <span className="muted small">Tap a hand to read it. Older hands are under Stats.</span>
+        <span className="muted small">Tap a hand to read it.</span>
         <span className="records-tools">
           <span className="muted small" role="status">{copied}</span>
           <button className="link-btn" onClick={copy}>Copy</button>
@@ -172,10 +172,8 @@ function Ledger({ session, vpips }: { session: TableSession; vpips: Record<strin
         </table>
       </div>
       <p className="muted small">
-        {session.hands === 0
-          ? 'Updates after each hand.'
-          : `After ${session.hands} ${session.hands === 1 ? 'hand' : 'hands'}. What one player wins, another loses, so the nets add up to zero.`}{' '}
-        VPIP is how often a player calls or raises before the flop. Posting a blind doesn’t count.
+        {session.hands === 0 ? 'Updates after each hand.' : `After ${session.hands} ${session.hands === 1 ? 'hand' : 'hands'}.`} Anyone who runs out buys in
+        again. VPIP is how often a player chooses to put chips in before the flop.
       </p>
       {past.length > 0 && (
         <>

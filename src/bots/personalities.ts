@@ -5,8 +5,13 @@ import { ALLIN_PROFILES } from '../allin/versions';
 export interface BotProfile {
   id: string;
   name: string;
+  /** A few plain words for the card: how they play. */
+  style: string;
+  /** The poker term for it. */
   archetype: string;
   blurb: string;
+  /** What to do about it. The ALLIN builds have no known leak to name. */
+  beat?: string;
   avatar: string; // emoji
   // Tightness: fraction of hands folded preflop in marginal spots (higher = tighter).
   tightness: number;
@@ -29,8 +34,10 @@ export const BOTS: BotProfile[] = [
   {
     id: 'rocky',
     name: 'Rocky the Nit',
-    archetype: 'TAG / Nit',
-    blurb: "Plays like a vault door. Folds everything but premiums, but when he bets, believe him.",
+    style: 'Waits for great hands',
+    archetype: 'Nit',
+    blurb: 'Folds almost everything. When he bets big, he has it.',
+    beat: 'Take the small pots he gives up, and get out of the way when he raises.',
     avatar: '🪨',
     tightness: 0.85,
     aggression: 0.45,
@@ -43,8 +50,10 @@ export const BOTS: BotProfile[] = [
   {
     id: 'maniac',
     name: 'Mad Max',
-    archetype: 'LAG / Maniac',
-    blurb: 'Raises with air, three-barrels with nothing. Punishes the timid, but bleeds chips to callers.',
+    style: 'Bets with anything',
+    archetype: 'Maniac',
+    blurb: 'Raises with nothing and keeps betting. Runs over players who fold too much.',
+    beat: 'Wait for a decent hand, then call and let the bluffs come to you.',
     avatar: '🔥',
     tightness: 0.2,
     aggression: 0.9,
@@ -57,8 +66,10 @@ export const BOTS: BotProfile[] = [
   {
     id: 'station',
     name: 'Callie Station',
-    archetype: 'Calling Station',
-    blurb: 'Never met a draw she didn\'t chase. Hates folding a pair. Value-bet her relentlessly.',
+    style: 'Hates to fold',
+    archetype: 'Calling station',
+    blurb: 'Calls with any pair and chases every draw.',
+    beat: 'Never bluff her. Bet your good hands bigger, and fold when she raises.',
     avatar: '🚉',
     tightness: 0.35,
     aggression: 0.25,
@@ -71,8 +82,10 @@ export const BOTS: BotProfile[] = [
   {
     id: 'gto',
     name: 'GTO Greg',
-    archetype: 'Balanced / Solver-ish',
-    blurb: 'Plays a balanced, hard-to-exploit game. Mixes bluffs and value at sane frequencies.',
+    style: 'Balanced, hard to read',
+    archetype: 'Balanced regular',
+    blurb: 'Mixes bluffs and strong hands in sensible amounts.',
+    beat: 'Nothing big to attack. Stay close to the charts and the price you are getting.',
     avatar: '🤖',
     tightness: 0.55,
     aggression: 0.6,
@@ -85,8 +98,10 @@ export const BOTS: BotProfile[] = [
   {
     id: 'shark',
     name: 'Sharon the Shark',
-    archetype: 'Thinking Reg',
-    blurb: 'Tight-aggressive with sharp aggression and well-timed bluffs. The toughest seat at the table.',
+    style: 'Picks the right fights',
+    archetype: 'Tight-aggressive regular',
+    blurb: 'Plays few hands, plays them hard, and times the bluffs well. The toughest of the six.',
+    beat: 'Keep the pot small without a strong hand, and play more when you act last.',
     avatar: '🦈',
     tightness: 0.65,
     aggression: 0.7,
@@ -99,8 +114,10 @@ export const BOTS: BotProfile[] = [
   {
     id: 'fish',
     name: 'Finn the Fish',
-    archetype: 'Loose Passive',
-    blurb: 'Limps everything, calls too much, rarely raises. The dream opponent — print money patiently.',
+    style: 'Plays too many hands',
+    archetype: 'Loose-passive',
+    blurb: 'Calls into almost every pot and rarely raises.',
+    beat: 'Be patient, bet your good hands for value, and don’t bluff.',
     avatar: '🐟',
     tightness: 0.3,
     aggression: 0.2,

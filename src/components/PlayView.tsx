@@ -1,6 +1,6 @@
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { HoldemHand, HandConfig, joinNames } from '../game/holdem';
-import { BOTS, botById, shortName } from '../bots/personalities';
+import { BOTS, BotProfile, botById, shortName } from '../bots/personalities';
 import { CardRow } from './Card';
 import { BetControls, TableAction } from './BetControls';
 import { TableRecords } from './TableRecords';
@@ -17,6 +17,7 @@ import { AllinOpponent } from '../allin/opponent';
 import { HandFeed, toEngineAction } from '../allin/table';
 
 const START_STACK = 1000;
+const MAX_BOTS = 5;
 const SB = 5;
 const BB = 10;
 /** Pause before a bot's action lands, so you can follow the hand. */
@@ -48,7 +49,10 @@ export function PlayView({ initialBotId }: { initialBotId?: string | null }) {
         onResume={() => setSeated({ resume: saved })}
         selected={selectedBots}
         setSelected={setSelectedBots}
-        onStart={() => setSeated({ resume: null })}
+        onStart={(bots) => {
+          setSelectedBots(bots);
+          setSeated({ resume: null });
+        }}
       />
     );
   }
@@ -76,58 +80,127 @@ function TableSetup({
   onResume: () => void;
   selected: string[];
   setSelected: (s: string[]) => void;
-  onStart: () => void;
+  onStart: (bots: string[]) => void;
 }) {
+  const [about, setAbout] = useState<string | null>(null);
+  const [build, setBuild] = useState<AllinId>(() => selected.find(isAllinId) ?? ALLIN_VERSIONS[0].id);
   const headsUp = selected.some(isAllinId);
+  const full = selected.length >= MAX_BOTS;
   const toggle = (id: string) => {
     if (selected.includes(id)) setSelected(selected.filter((x) => x !== id));
-    else if (headsUp) setSelected([id]); // ALLIN only plays heads-up, so it leaves the table
-    else if (selected.length < 5) setSelected([...selected, id]);
+    else if (headsUp || isAllinId(id)) setSelected([id]); // ALLIN only plays one-on-one, so it never shares a table
+    else if (!full) setSelected([...selected, id]);
   };
-  const pickAllin = (id: AllinId) => setSelected(selected.includes(id) ? [] : [id]);
+  const tile = (bot: BotProfile, name: string) => {
+    const on = selected.includes(bot.id);
+    return (
+      <Fragment key={isAllinId(bot.id) ? 'allin' : bot.id}>
+        <div className={`bot-pick ${on ? 'on' : ''}`}>
+          <button className="bot-pick-main" aria-pressed={on} disabled={!on && full && !isAllinId(bot.id)} onClick={() => toggle(bot.id)}>
+            <span className="bot-avatar">{bot.avatar}</span>
+            <span className="bot-pick-text">
+              <b>{name}</b>
+              <span>{bot.style}</span>
+            </span>
+          </button>
+          <button
+            className="bot-more"
+            aria-expanded={about === bot.id}
+            aria-label={`About ${bot.name}`}
+            title={`About ${name}`}
+            onClick={() => setAbout(about === bot.id ? null : bot.id)}
+          >
+            i
+          </button>
+        </div>
+        {about === bot.id && <AboutBot bot={bot} onPlay={() => onStart([bot.id])} />}
+      </Fragment>
+    );
+  };
   return (
-    <div className="view">
+    <div className="view play-setup">
       {saved && <PausedTable saved={saved} onResume={onResume} />}
-      <div className="panel">
-        <h2>{saved ? 'Or start a new table' : 'Set up your table'}</h2>
+      <div className="page-head">
+        <h2>{saved ? 'Or start a new table' : 'Pick your opponents'}</h2>
         <p className="muted">
-          Pick 1–5 bots to sit with. Everyone starts with {START_STACK} chips, blinds {SB}/{BB}. Busted players rebuy
-          automatically, and the ledger counts every buy-in.
+          Up to {MAX_BOTS} at a table. {START_STACK.toLocaleString('en-US')} chips each, blinds {SB}/{BB}.
         </p>
-        <div className="bot-pick-grid">
-          {BOTS.map((b) => (
-            <button
-              key={b.id}
-              className={`bot-pick ${selected.includes(b.id) ? 'on' : ''}`}
-              onClick={() => toggle(b.id)}
-            >
-              <span className="bot-avatar">{b.avatar}</span>
-              <span className="bot-pick-name">{b.name}</span>
-              <span className="bot-arch">{b.archetype}</span>
-            </button>
-          ))}
-        </div>
-        <h3 className="allin-head">Or go heads-up against ALLIN</h3>
-        <p className="muted small">
-          The bot built on this trainer's engine for the Chipzen AI poker arena, in its three public builds. It reads
-          your range from your actions and solves the river with CFR, all in your browser.
-        </p>
-        <div className="bot-pick-grid allin-grid">
-          {ALLIN_VERSIONS.map((v) => (
-            <button
-              key={v.id}
-              className={`bot-pick allin-pick ${selected.includes(v.id) ? 'on' : ''}`}
-              onClick={() => pickAllin(v.id)}
-            >
-              <span className="bot-pick-name">{v.label}</span>
-              <span className="allin-desc">{v.description}</span>
-            </button>
-          ))}
-        </div>
-        <button className="primary big" disabled={selected.length === 0} onClick={onStart}>
-          Sit down ({selected.length + 1} players)
+      </div>
+      <div className="bot-pick-grid">{BOTS.map((b) => tile(b, shortName(b.name)))}</div>
+      <div>
+        <h3>Or one-on-one</h3>
+        <div className="bot-pick-grid allin-grid">{tile(botById(build), 'ALLIN')}</div>
+        {(selected.includes(build) || about === build) && (
+          <div className="allin-builds">
+            <span className="muted small">Version</span>
+            <div className="subtabs" role="group" aria-label="ALLIN version">
+              {ALLIN_VERSIONS.map((v) => (
+                <button
+                  key={v.id}
+                  className={build === v.id ? 'active' : ''}
+                  aria-pressed={build === v.id}
+                  onClick={() => {
+                    setBuild(v.id);
+                    if (headsUp) setSelected([v.id]);
+                    if (about === build) setAbout(v.id);
+                  }}
+                >
+                  {v.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="sit-bar">
+        <span>{selected.length ? joinNames(['You', ...selected.map((id) => shortName(botById(id).name))]) : 'Nobody picked yet'}</span>
+        <button className="primary big" disabled={selected.length === 0} onClick={() => onStart(selected)}>
+          Sit down
         </button>
       </div>
+    </div>
+  );
+}
+
+const TRAITS: { key: keyof BotProfile; label: string }[] = [
+  { key: 'tightness', label: 'Picky' },
+  { key: 'aggression', label: 'Aggressive' },
+  { key: 'bluffFreq', label: 'Bluffs' },
+  { key: 'station', label: 'Calls a lot' },
+  { key: 'tilt', label: 'Erratic' },
+  { key: 'reading', label: 'Reads you' },
+];
+
+/** The style and the leak, one tap behind the card. ALLIN's trait numbers are placeholders, so it shows none. */
+function AboutBot({ bot, onPlay }: { bot: BotProfile; onPlay: () => void }) {
+  return (
+    <div className="bot-about">
+      <div>
+        <h3>
+          {bot.name} <span className="muted small">{bot.archetype}</span>
+        </h3>
+        <p>{bot.blurb}</p>
+        {bot.beat && (
+          <p>
+            <b>How to win:</b> {bot.beat}
+          </p>
+        )}
+        <button className="link-btn" onClick={onPlay}>
+          Play {shortName(bot.name)} one-on-one
+        </button>
+      </div>
+      {!isAllinId(bot.id) && (
+        <div className="bot-stats">
+          {TRAITS.map(({ key, label }) => (
+            <div className="bot-stat" key={key}>
+              <span className="bot-stat-label">{label}</span>
+              <span className="bot-stat-track">
+                <span className="bot-stat-fill" style={{ width: `${Math.min(1, bot[key] as number) * 100}%` }} />
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -140,11 +213,11 @@ function PausedTable({ saved, onResume }: { saved: SavedTable; onResume: () => v
       <div>
         <h2>Your table is waiting</h2>
         <p>
-          {session.rows.slice(1).map((r) => `${botById(r.id).avatar} ${r.name}`).join(' · ')}
+          {session.rows.slice(1).map((r) => `${botById(r.id).avatar} ${shortName(r.name)}`).join(' · ')}
         </p>
         <p className="muted">
-          You have {saved.stacks[0].toLocaleString('en-US')} chips after {session.hands} {session.hands === 1 ? 'hand' : 'hands'} (
-          {signed(net)}){saved.hand ? ', with a hand still in play' : ''}. A new table replaces this one, but its results stay in your ledger.
+          {signed(net)} after {session.hands} {session.hands === 1 ? 'hand' : 'hands'}
+          {saved.hand ? ', with one still in play' : ''}. A new table replaces it; the results stay in your ledger.
         </p>
       </div>
       <button className="primary big" onClick={onResume}>

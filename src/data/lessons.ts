@@ -1703,7 +1703,7 @@ Why it matters: nut advantage is what licenses big and overbet sizing, because y
 
 The meta-skill: GTO is your default, reads are your adjustments. Against unknowns, play the baseline. As reads form, deviate — and remember a good player will counter-adjust.
 
-On this site: Play → Opponents lists each opponent's archetype and the exploit. Play hundreds of hands against each and feel the adjustment in your bones.`,
+On this site: under Play, the i on each opponent shows their type and the exploit. Play hundreds of hands against each and feel the adjustment in your bones.`,
         takeaways: [
           'Nit → bluff more. Station → value-bet, never bluff.',
           'Maniac → tighten, trap, call down lighter. Reg → small exploits only.',

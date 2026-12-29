@@ -128,6 +128,20 @@ export function storySoFar({ hand, seat, step }: DailySpot): StreetStory[] {
   });
 }
 
+/** What you are up against, in one short line: "On the turn, Seat C bets $440." */
+export function facing({ hand, seat, step }: DailySpot): string {
+  const { street } = hand.steps[step] as ActStep;
+  const when = street === 'preflop' ? 'Before the flop' : `On the ${street}`;
+  for (let i = step - 1; i >= 0; i--) {
+    const s = hand.steps[i];
+    if (s.t === 'board') break;
+    if (s.t === 'act' && s.p !== seat && (s.a === 'bet' || s.a === 'raise')) {
+      return `${when}, Seat ${SEAT_LETTERS[s.p]} ${actionLabel(s, hand).replace(/^\w+/, '$&s')}.`;
+    }
+  }
+  return `${when}, nobody has raised yet.`;
+}
+
 /** What the real player actually chose at the frozen step, as a sentence. */
 export function actualActionLabel(spot: DailySpot): string {
   const { hand, step } = spot;

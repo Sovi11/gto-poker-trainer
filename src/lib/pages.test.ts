@@ -9,8 +9,12 @@ describe('page addresses', () => {
     expect(sectionOf('today')).toBeNull();
   });
 
+  it('sends the old Opponents page to Play', () => {
+    expect(pageFromHash('#bots')).toBe('play');
+  });
+
   it('ignores anything that is not a page, like a sign-in return', () => {
-    for (const h of ['', '#', '#error=access_denied&error_code=403', '#access_token=x', '#Play', '#nope']) {
+    for (const h of ['', '#', '#error=access_denied&error_code=403', '#access_token=x', '#Play', '#nope', '#constructor']) {
       expect(pageFromHash(h)).toBeNull();
     }
   });

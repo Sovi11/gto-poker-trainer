@@ -6,6 +6,7 @@ import {
   bestDecision,
   briefingLines,
   decisionScore,
+  facing,
   pickDaily,
   storySoFar,
 } from './dailyHand';
@@ -120,6 +121,19 @@ describe('briefingLines / actualActionLabel', () => {
       const spot = pickDaily(n, HANDS)!;
       const label = actualActionLabel(spot);
       expect(label).toMatch(/^(folded|checked|called|bet|raised to)/);
+    }
+  });
+});
+
+describe('facing', () => {
+  it('names the last bet or raise by someone else on this street', () => {
+    for (let i = 0; i < 60; i++) {
+      const spot = pickDaily(i + 1, HANDS)!;
+      const line = facing(spot);
+      expect(line).toMatch(/^(Before the flop|On the (flop|turn|river)), (Seat [A-Z] (bets|raises) .+|nobody has raised yet)\.$/);
+      // Never your own bet, and never one from an earlier street.
+      const letter = line.match(/Seat ([A-Z])/)?.[1];
+      if (letter) expect(letter).not.toBe(String.fromCharCode(65 + spot.seat));
     }
   });
 });

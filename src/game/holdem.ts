@@ -159,7 +159,6 @@ export class HoldemHand {
     this.lastAggressor = bbIdx;
     // First to act preflop is left of BB (UTG); heads-up it's the button/SB.
     this.toActIndex = this.nextActive(bbIdx);
-    this.log.push({ text: `Blinds posted (${this.smallBlind}/${this.bigBlind}).`, kind: 'info' });
   }
 
   private postBlind(idx: number, amount: number, label: string): void {

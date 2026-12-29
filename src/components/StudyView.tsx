@@ -3,33 +3,31 @@ import { Hand, SEAT_LETTERS, candidateSeats, moneyText, replayState } from '../l
 import { HandPlayStats, fetchHandPlays } from '../lib/handPlays';
 import { cachedLibrary, loadLibrary } from '../lib/handLibrary';
 import { useProfileState } from '../lib/profiles';
+import { Group, Sort, handLine, listHands } from '../lib/studyList';
 import { supabaseEnabled } from '../lib/supabase';
 import { HandTheater } from './HandTheater';
 
-type Sort = 'pot' | 'action' | 'popular' | 'unplayed' | 'random';
-const SORTS: { id: Sort; label: string }[] = [
-  { id: 'pot', label: 'Biggest pots' },
-  { id: 'action', label: 'Most action' },
+const GROUPS: [Group, string][] = [
+  ['all', 'All'],
+  ['online', 'Online'],
+  ['tv', 'On TV'],
+  ['pluribus', 'Pluribus AI'],
+];
+const SORTS: [Sort, string][] = [
+  ['pot', 'Biggest pots'],
+  ['action', 'Most action'],
   // Real cross-user counts from Supabase; hidden when no backend is configured.
-  ...(supabaseEnabled() ? [{ id: 'popular', label: 'Most played' } as const] : []),
-  { id: 'unplayed', label: 'Not played yet' },
-  { id: 'random', label: 'Shuffle' },
+  ...(supabaseEnabled() ? [['popular', 'Most played'] as [Sort, string]] : []),
+  ['unplayed', 'Not played yet'],
+  ['random', 'Shuffled'],
 ];
-
-type Group = 'all' | 'online' | 'famous' | 'wsop' | 'pluribus';
-const GROUPS: { id: Group; label: string }[] = [
-  { id: 'all', label: 'All hands' },
-  { id: 'online', label: 'Real games' },
-  { id: 'famous', label: 'Televised' },
-  { id: 'wsop', label: 'WSOP' },
-  { id: 'pluribus', label: 'Pluribus (AI)' },
-];
+const PAGE = 48;
 
 export function StudyView() {
   const [HANDS, setHands] = useState<Hand[] | null>(cachedLibrary());
   const [group, setGroup] = useState<Group>('all');
   const [sort, setSort] = useState<Sort>('pot');
-  const [shown, setShown] = useState(48);
+  const [shown, setShown] = useState(PAGE);
   const [seed, setSeed] = useState(1);
   const [handId, setHandId] = useState<string | null>(null);
   const [seat, setSeat] = useState<number | null>(null);
@@ -45,27 +43,10 @@ export function StudyView() {
     };
   }, []);
 
-  const hands = useMemo(() => {
-    if (!HANDS) return [];
-    const pool = group === 'all' ? HANDS : HANDS.filter((h) => h.group === group);
-    const list = [...pool];
-    if (sort === 'action') {
-      list.sort((a, b) => b.steps.length - a.steps.length);
-    } else if (sort === 'popular') {
-      list.sort((a, b) => (plays[b.id]?.plays ?? 0) - (plays[a.id]?.plays ?? 0) || b.potBB - a.potBB);
-    } else if (sort === 'unplayed') {
-      list.sort((a, b) => Number(played.includes(a.id)) - Number(played.includes(b.id)) || b.potBB - a.potBB);
-    } else if (sort === 'random') {
-      // Deterministic shuffle so the order is stable until you reshuffle.
-      const key = (h: Hand) => {
-        let x = seed;
-        for (let i = 0; i < h.id.length; i++) x = (x * 31 + h.id.charCodeAt(i)) >>> 0;
-        return x;
-      };
-      list.sort((a, b) => key(a) - key(b));
-    }
-    return list; // 'pot' is the order the library ships in
-  }, [HANDS, group, sort, played, seed, plays]);
+  const hands = useMemo(
+    () => (HANDS ? listHands(HANDS, group, sort, { played, plays, seed }) : []),
+    [HANDS, group, sort, played, seed, plays],
+  );
   const hand = handId && HANDS ? HANDS.find((h) => h.id === handId) ?? null : null;
 
   const exit = () => {
@@ -105,63 +86,73 @@ export function StudyView() {
     <div className="view">
       <div className="page-head">
         <h2>Real hands</h2>
-        <p className="muted">
-          {HANDS.length} real recorded hands. Pick a seat blind, watch it play out, and call the decisions before they
-          happen. Nobody’s cards — or names — are shown until the hand is over.
-        </p>
-        <div className="subtabs study-filters">
-          {GROUPS.map((g) => (
-            <button key={g.id} className={group === g.id ? 'active' : ''} onClick={() => setGroup(g.id)}>
-              {g.label}
+        <p className="muted">Take a seat in a hand that was really played, make each decision, then see what they did.</p>
+      </div>
+
+      <div className="study-bar">
+        <div className="subtabs">
+          {GROUPS.map(([id, label]) => (
+            <button
+              key={id}
+              className={group === id ? 'active' : ''}
+              aria-pressed={group === id}
+              onClick={() => {
+                setGroup(id);
+                setShown(PAGE);
+              }}
+            >
+              {label}
             </button>
           ))}
         </div>
-      </div>
-
-      <div className="study-sort">
-        <span className="muted small">Sort</span>
-        {SORTS.map((o) => (
-          <button
-            key={o.id}
-            className={`sort-chip ${sort === o.id ? 'on' : ''}`}
-            onClick={() => {
-              setSort(o.id);
-              setShown(48);
-              if (o.id === 'random') setSeed((v) => v + 1);
+        <div className="study-sort">
+          <select
+            aria-label="Sort"
+            value={sort}
+            onChange={(e) => {
+              setSort(e.target.value as Sort);
+              setShown(PAGE);
             }}
           >
-            {o.label}
+            {SORTS.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <button
+            className="link-btn"
+            onClick={() => {
+              setSort('random');
+              setSeed((v) => v + 1);
+              setShown(PAGE);
+            }}
+          >
+            Shuffle
           </button>
-        ))}
-        <span className="muted small study-count">
-          {hands.length} hands · {played.length} played
-        </span>
+          <span className="muted small study-count">
+            {hands.length} hands{played.length > 0 && `, ${played.length} played`}
+          </span>
+        </div>
       </div>
 
       <div className="hand-cards">
-        {hands.slice(0, shown).map((h) => (
-          <button key={h.id} className="hand-tile" onClick={() => setHandId(h.id)}>
-            <span className={`tile-group ${h.group}`}>
-              {h.group === 'online'
-                ? h.venue ?? 'Real game'
-                : h.group === 'pluribus'
-                  ? 'Pluribus'
-                  : h.group === 'wsop'
-                    ? 'WSOP'
-                    : 'Televised'}
-            </span>
-            <span className="tile-pot">{h.potBB} bb</span>
-            <span className="tile-meta muted small">
-              {h.players.length}-handed · {h.board.length ? `${h.board.length} card board` : 'preflop'}
-              {(plays[h.id]?.plays ?? 0) > 0 ? ` · ${plays[h.id].plays} plays` : ''}
-              {played.includes(h.id) ? ' · played' : ''}
-            </span>
-          </button>
-        ))}
+        {hands.slice(0, shown).map((h) => {
+          const count = plays[h.id]?.plays ?? 0;
+          return (
+            <button key={h.id} className={`hand-tile ${played.includes(h.id) ? 'done' : ''}`} onClick={() => setHandId(h.id)}>
+              <span className="tile-pot">
+                {Math.round(h.potBB)} bb <small>pot</small>
+                {played.includes(h.id) && <i title="You played this one">✓</i>}
+              </span>
+              <span className="tile-meta muted small">{sort === 'popular' && count > 0 ? `${count} plays · ${h.players.length} players` : handLine(h)}</span>
+            </button>
+          );
+        })}
       </div>
 
       {shown < hands.length && (
-        <button className="load-more" onClick={() => setShown((v) => v + 48)}>
+        <button className="load-more" onClick={() => setShown((v) => v + PAGE)}>
           Show more ({hands.length - shown} left)
         </button>
       )}
@@ -178,21 +169,17 @@ function SeatPicker({ hand, onPick, onCancel }: { hand: Hand; onPick: (s: number
     <div className="panel seat-pick">
       <h2>Choose your seat</h2>
       <p className="muted">
-        Two seats played this pot. You get their stack and their blind — nothing else. No names, no cards, no idea which
-        one is about to do something remarkable.
+        These two played for the pot. Names and cards stay hidden until the hand is over.
       </p>
       <div className="seat-options">
         {seats.map((i) => (
           <button key={i} className="seat-option" onClick={() => onPick(i)}>
             <span className="seat-letter">Seat {SEAT_LETTERS[i]}</span>
             <span className="seat-stat">
-              {money(hand.stacks[i])} <span className="muted small">stack</span>
-            </span>
-            <span className="seat-stat">
-              {(hand.stacks[i] / hand.bb).toFixed(0)} bb <span className="muted small">deep</span>
-            </span>
-            <span className="muted small">
-              {start.bets[i] > 0 ? `posted ${money(start.bets[i])}` : 'no blind'}
+              {money(hand.stacks[i])}{' '}
+              <span className="muted small">
+                stack, {(hand.stacks[i] / hand.bb).toFixed(0)} bb{start.bets[i] > 0 && `, ${money(start.bets[i])} blind`}
+              </span>
             </span>
           </button>
         ))}

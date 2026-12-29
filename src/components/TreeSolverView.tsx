@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { cardToString } from '../engine/cards';
 import { RiverSpot, solveRiverSpot, walkPath } from '../solver/riverspot';
 import { Action } from '../solver/tree';
 import { CardRow } from './Card';
+import { CardPicker } from './CardPicker';
 
 const DEFAULTS = {
   board: 'Kh 7d 2c 3s 9h',
@@ -14,6 +14,8 @@ const DEFAULTS = {
   raiseSizes: '100',
   maxRaises: 1,
 };
+
+const who = (player: number) => (player === 0 ? 'First player' : 'Second player');
 
 function actionTone(a: Action): string {
   if (a.kind === 'fold') return 'fold';
@@ -79,30 +81,22 @@ export function TreeSolverView() {
     for (let k = 0; k < path.length; k++) {
       if (node.kind !== 'decision') break;
       const a = node.actions[path[k]];
-      crumbs.push({ label: `${node.player === 0 ? 'OOP' : 'IP'} ${a.label}`, upto: k + 1 });
+      crumbs.push({ label: `${who(node.player)} ${a.label.toLowerCase()}`, upto: k + 1 });
       node = node.children[path[k]];
     }
   }
 
   return (
-    <div className="panel">
-      <h2>Tree Solver</h2>
-      <p className="muted">
-        A real CFR solver for a heads-up river spot. Give it a board, both ranges and a bet tree; it finds the Nash
-        equilibrium, then lets you walk any line and see exactly what the solver does there — and with which hands.
-      </p>
+    <>
+      <CardPicker fields={[{ id: 'board', label: 'Board, all five cards', value: form.board, max: 5 }]} onChange={(_, v) => set('board', v)} />
 
       <div className="ts-form">
         <label className="ts-wide">
-          Board (5 cards)
-          <input value={form.board} onChange={(e) => set('board', e.target.value)} placeholder="Kh 7d 2c 3s 9h" />
-        </label>
-        <label className="ts-wide">
-          OOP range (acts first)
+          What the first player can hold
           <input value={form.oopRange} onChange={(e) => set('oopRange', e.target.value)} />
         </label>
         <label className="ts-wide">
-          IP range
+          What the second player can hold
           <input value={form.ipRange} onChange={(e) => set('ipRange', e.target.value)} />
         </label>
         <label>
@@ -113,25 +107,24 @@ export function TreeSolverView() {
           Stack
           <input type="number" min={1} value={form.stack} onChange={(e) => set('stack', Number(e.target.value))} />
         </label>
-        <label>
-          Bet sizes (% pot)
-          <input value={form.betSizes} onChange={(e) => set('betSizes', e.target.value)} placeholder="33, 75" />
-        </label>
-        <label>
-          Raise sizes (% pot)
-          <input value={form.raiseSizes} onChange={(e) => set('raiseSizes', e.target.value)} placeholder="100" />
-        </label>
-        <label>
-          Max raises
-          <input
-            type="number"
-            min={0}
-            max={3}
-            value={form.maxRaises}
-            onChange={(e) => set('maxRaises', Number(e.target.value))}
-          />
-        </label>
       </div>
+      <details className="more">
+        <summary>Bet sizes and raises</summary>
+        <div className="ts-form">
+          <label>
+            Bets (% of pot)
+            <input value={form.betSizes} onChange={(e) => set('betSizes', e.target.value)} placeholder="33, 75" />
+          </label>
+          <label>
+            Raises (% of pot)
+            <input value={form.raiseSizes} onChange={(e) => set('raiseSizes', e.target.value)} placeholder="100" />
+          </label>
+          <label>
+            Most raises
+            <input type="number" min={0} max={3} value={form.maxRaises} onChange={(e) => set('maxRaises', Number(e.target.value))} />
+          </label>
+        </div>
+      </details>
 
       <div className="btn-row">
         <button className="primary big" onClick={run} disabled={busy}>
@@ -139,7 +132,7 @@ export function TreeSolverView() {
         </button>
         {spot && (
           <button className="link-btn" onClick={() => setPath([])} disabled={path.length === 0}>
-            back to start
+            Back to the start
           </button>
         )}
       </div>
@@ -148,32 +141,19 @@ export function TreeSolverView() {
 
       {spot && view && (
         <>
-          <div className="ts-board">
-            <CardRow cards={spot.board} small />
-            <span className="muted small">
-              {spot.oop.length} vs {spot.ip.length} combos
-              {spot.subsampled ? ' (sampled)' : ''}
-            </span>
-          </div>
-
           <div className="math-grid">
-            <Stat label="OOP EV" value={spot.solution.ev0.toFixed(1)} note={`of the ${spot.pot} pot`} />
-            <Stat label="IP EV" value={spot.solution.ev1.toFixed(1)} note={`of the ${spot.pot} pot`} />
-            <Stat
-              label="Exploitability"
-              value={`${(spot.solution.exploitability * 100).toFixed(2)}%`}
-              note="0% = solved"
-            />
-            <Stat
-              label="Solved in"
-              value={`${spot.solution.ms} ms`}
-              note={`${spot.solution.iterations} CFR iterations`}
-            />
+            <Stat label="First player gets" value={spot.solution.ev0.toFixed(1)} note={`of the ${spot.pot} pot, on average`} />
+            <Stat label="Second player gets" value={spot.solution.ev1.toFixed(1)} note={`of the ${spot.pot} pot, on average`} />
           </div>
+          <p className="muted small">
+            Solved to within {(spot.solution.exploitability * 100).toFixed(2)}% of the pot in {spot.solution.ms} ms: {spot.oop.length} hands
+            against {spot.ip.length}
+            {spot.subsampled ? ', a sample of the ranges' : ''}.
+          </p>
 
           <div className="ts-path">
             <button className="ts-crumb" onClick={() => setPath([])}>
-              river
+              River
             </button>
             {crumbs.map((c) => (
               <button key={c.upto} className="ts-crumb" onClick={() => setPath(path.slice(0, c.upto))}>
@@ -187,26 +167,25 @@ export function TreeSolverView() {
               <strong>
                 {view.node.showdown
                   ? 'Showdown.'
-                  : `${view.node.folder === 0 ? 'OOP' : 'IP'} folds — hand over.`}
+                  : `${who(view.node.folder!)} folds, hand over.`}
               </strong>
               <p className="muted">
-                This line is reached by {pct(view.reach0)} of the OOP range and {pct(view.reach1)} of the IP range.
+                {pct(view.reach0)} of the first player’s hands and {pct(view.reach1)} of the second player’s get here.
               </p>
             </div>
           ) : (
             <>
               <h3>
-                {view.node.player === 0 ? 'OOP' : 'IP'} to act
+                {who(view.node.player)} to act
                 <span className="muted small ts-reach">
                   {' '}
-                  · {pct(view.node.player === 0 ? view.reach0 : view.reach1)} of their range is still here
+                  · {pct(view.node.player === 0 ? view.reach0 : view.reach1)} of their hands get here
                 </span>
               </h3>
 
               {(view.node.player === 0 ? view.reach0 : view.reach1) < 0.005 && (
                 <p className="ts-warn">
-                  Equilibrium almost never takes this line, so the solver spent little time here — treat the
-                  frequencies below as unreliable rather than as the GTO answer.
+                  Good players almost never get here, so the solver spent little time on it. Don’t trust these numbers.
                 </p>
               )}
 
@@ -234,7 +213,7 @@ export function TreeSolverView() {
           )}
         </>
       )}
-    </div>
+    </>
   );
 }
 
@@ -262,7 +241,7 @@ function HandTable({
   return (
     <div className="ts-hands">
       <div className="ts-hands-head">
-        <h4>Strategy by hand</h4>
+        <h4>Hand by hand</h4>
         <div className="ts-legend">
           {actions.map((a, i) => (
             <span key={i} className={`ts-key ${actionTone(a)}`}>
@@ -274,7 +253,7 @@ function HandTable({
       {shown.map((h) => (
         <div key={h.combo.label} className="ts-hand-row">
           <span className="ts-hand-cards">
-            {cardToString(h.combo.cards[0])} {cardToString(h.combo.cards[1])}
+            <CardRow cards={h.combo.cards} small />
           </span>
           <span className="ts-mix">
             {h.probs.map((p, i) =>
@@ -292,7 +271,7 @@ function HandTable({
       ))}
       {rows.length > 18 && (
         <button className="link-btn" onClick={() => setShowAll((s) => !s)}>
-          {showAll ? 'show fewer' : `show all ${rows.length} hands`}
+          {showAll ? 'Show fewer' : `Show all ${rows.length} hands`}
         </button>
       )}
     </div>

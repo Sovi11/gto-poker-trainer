@@ -33,6 +33,39 @@ export function AccountView({ current, onPick, onChange, theme, onTheme }: Props
     else setPlayers(rest);
   };
 
+  const people = (
+    <>
+      <div className="player-list">
+        {players.map((p) => (
+          <div key={p.id} className="player-row">
+            <button className="player" disabled={p.id === current} onClick={() => onPick(p.id)}>
+              <span className="player-avatar">{p.avatar}</span>
+              <span className="player-name">{p.name}</span>
+              {p.id === current && <span className="muted small">playing now</span>}
+            </button>
+            <button className="player-del" onClick={() => remove(p)} title={`Delete ${p.name}`} aria-label={`Delete ${p.name}`}>
+              ✕
+            </button>
+          </div>
+        ))}
+      </div>
+      {adding ? (
+        <PlayerForm
+          action="Start playing"
+          onSubmit={(name, avatar) => onPick(createProfile(name, avatar).id)}
+          onCancel={() => setAdding(false)}
+        />
+      ) : (
+        <button className="link-btn" onClick={() => setAdding(true)}>
+          Add a player
+        </button>
+      )}
+      <p className="muted small">
+        Everyone gets their own hands, streak and stats, kept in this browser.
+      </p>
+    </>
+  );
+
   return (
     <div className="view account">
       <div className="page-head">
@@ -57,37 +90,16 @@ export function AccountView({ current, onPick, onChange, theme, onTheme }: Props
 
       {me && supabaseEnabled() && <SignIn current={me.id} onLinked={onPick} />}
 
-      <div className="panel">
-        {me && <h3>Players on this device</h3>}
-        <div className="player-list">
-          {players.map((p) => (
-            <div key={p.id} className="player-row">
-              <button className="player" disabled={p.id === current} onClick={() => onPick(p.id)}>
-                <span className="player-avatar">{p.avatar}</span>
-                <span className="player-name">{p.name}</span>
-                {p.id === current && <span className="muted small">playing now</span>}
-              </button>
-              <button className="player-del" onClick={() => remove(p)} title={`Delete ${p.name}`} aria-label={`Delete ${p.name}`}>
-                ✕
-              </button>
-            </div>
-          ))}
-        </div>
-        {adding ? (
-          <PlayerForm
-            action="Start playing"
-            onSubmit={(name, avatar) => onPick(createProfile(name, avatar).id)}
-            onCancel={() => setAdding(false)}
-          />
-        ) : (
-          <button className="link-btn" onClick={() => setAdding(true)}>
-            Add a player
-          </button>
-        )}
-        <p className="muted small">
-          Each player has their own hands, streak and stats, kept in this browser. Anyone using this device can switch.
-        </p>
-      </div>
+      {me ? (
+        <details className="panel" open={players.length > 1}>
+          <summary>
+            <h3>Players on this device ({players.length})</h3>
+          </summary>
+          {people}
+        </details>
+      ) : (
+        <div className="panel">{people}</div>
+      )}
 
       {!me && supabaseEnabled() && <SignIn current={null} onLinked={onPick} />}
 
@@ -240,7 +252,7 @@ function SignIn({ current, onLinked }: { current: string | null; onLinked: (id: 
   return (
     <div className="panel">
       <h3>Sign in to keep your hands</h3>
-      <p className="muted">Your hands and progress get saved, and you get them back on any device. Playing without an account is fine too.</p>
+      <p className="muted">You get your hands and progress back on any device. Playing without an account is fine too.</p>
       {sent ? (
         <p role="status">Link sent. Open it in this same browser to finish signing in.</p>
       ) : (

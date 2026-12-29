@@ -14,7 +14,7 @@ export interface AllinVersion {
   label: string;
   /** Seat, hand log, stats and coach name. */
   name: string;
-  /** One line for the table-setup card. */
+  /** What this version does, for its details on the Play page. */
   description: string;
   options: Pick<BotOptions, 'variant' | 'riverSafety' | 'legacyLegalize'>;
 }
@@ -23,25 +23,25 @@ export const ALLIN_VERSIONS: AllinVersion[] = [
   {
     id: 'allin-v2',
     tag: 'allin-v2',
-    label: 'ALLIN v2 (Oct 2026)',
+    label: 'v2 (latest)',
     name: 'ALLIN v2',
-    description: 'The latest public build: hybrid plus river fold protection, so it never folds a hand nothing can beat.',
+    description: 'Guesses your cards from how you play, works out the river, and never folds a hand nothing can beat.',
     options: { variant: 'hybrid', riverSafety: true },
   },
   {
     id: 'allin-hybrid',
     tag: 'allin-hybrid',
-    label: 'ALLIN hybrid',
+    label: 'Hybrid',
     name: 'ALLIN hybrid',
-    description: 'Original plus a CFR-trained short-stack model: jam/fold policies and hand-class equities at 30 BB or less.',
+    description: 'The version before v2. It added jam-or-fold training for stacks of 30 big blinds or less.',
     options: { variant: 'hybrid', riverSafety: false },
   },
   {
     id: 'allin-original',
     tag: 'allin-original',
-    label: 'ALLIN original',
+    label: 'Original',
     name: 'ALLIN original',
-    description: 'The first arena build: narrows your range from your actions, plays by equity against it, solves the river with CFR.',
+    description: 'The first version. It guesses your cards from how you play and works out the river.',
     options: { variant: 'baseline', riverSafety: false, legacyLegalize: true },
   },
 ];
@@ -62,7 +62,8 @@ export function allinVersion(id: AllinId): AllinVersion {
 export const ALLIN_PROFILES: BotProfile[] = ALLIN_VERSIONS.map((v) => ({
   id: v.id,
   name: v.name,
-  archetype: 'Arena bot · heads-up',
+  style: 'Works out the odds. One-on-one only',
+  archetype: 'Computer player',
   blurb: v.description,
   avatar: '🃏',
   tightness: 0.55,

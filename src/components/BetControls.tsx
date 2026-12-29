@@ -124,13 +124,13 @@ export function BetControls({ hand, onAct }: { hand: HoldemHand; onAct: (kind: T
           <span>
             {legal.canCall && (
               <>
-                Call {legal.callAmount} to win {spot.callWins}: you need <b>{pct(callNeeds(spot))}</b>.{' '}
+                Call {legal.callAmount} to win {spot.callWins}: must win <b>{pct(callNeeds(spot))}</b>.{' '}
               </>
             )}
             {legal.canRaise && (
               <>
-                {verb} {sizable ? size : legal.maxRaiseTo}: a pure bluff needs everyone to fold{' '}
-                <b>{pct(foldsNeeded(sizable ? size : legal.maxRaiseTo, spot))}</b> of the time.
+                A bluff {hand.currentBet > 0 ? 'to' : 'of'} {sizable ? size : legal.maxRaiseTo} must work{' '}
+                <b>{pct(foldsNeeded(sizable ? size : legal.maxRaiseTo, spot))}</b>.
               </>
             )}
           </span>

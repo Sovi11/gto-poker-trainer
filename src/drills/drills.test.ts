@@ -47,7 +47,7 @@ describe('math drill answers match the underlying formulas', () => {
   it('pot-odds answer equals requiredEquity', () => {
     for (let seed = 1; seed <= 30; seed++) {
       const d = get('pot-odds').generate(mulberry32(seed));
-      const [pot, bet] = potBet(d.context);
+      const [pot, bet] = potBet(d.prompt);
       if (d.input.kind !== 'number') throw new Error('expected number');
       expect(closeTo(d.input.correct, requiredEquity(pot, bet) * 100)).toBe(true);
     }
@@ -56,7 +56,7 @@ describe('math drill answers match the underlying formulas', () => {
   it('mdf answer equals minDefenseFrequency', () => {
     for (let seed = 1; seed <= 30; seed++) {
       const d = get('mdf').generate(mulberry32(seed));
-      const [pot, bet] = potBet(d.context);
+      const [pot, bet] = potBet(d.prompt);
       if (d.input.kind !== 'number') throw new Error('expected number');
       expect(closeTo(d.input.correct, minDefenseFrequency(pot, bet) * 100)).toBe(true);
     }
@@ -65,7 +65,7 @@ describe('math drill answers match the underlying formulas', () => {
   it('alpha answer equals alpha()', () => {
     for (let seed = 1; seed <= 30; seed++) {
       const d = get('alpha').generate(mulberry32(seed));
-      const [pot, bet] = potBet(d.context);
+      const [pot, bet] = potBet(d.prompt);
       if (d.input.kind !== 'number') throw new Error('expected number');
       expect(closeTo(d.input.correct, alpha(pot, bet) * 100)).toBe(true);
     }
@@ -74,7 +74,7 @@ describe('math drill answers match the underlying formulas', () => {
   it('balanced-bluff answer equals balancedBluffFraction', () => {
     for (let seed = 1; seed <= 30; seed++) {
       const d = get('balanced-bluff').generate(mulberry32(seed));
-      const [pot, bet] = potBet(d.context);
+      const [pot, bet] = potBet(d.prompt);
       if (d.input.kind !== 'number') throw new Error('expected number');
       expect(closeTo(d.input.correct, balancedBluffFraction(pot, bet) * 100)).toBe(true);
     }
@@ -89,8 +89,9 @@ describe('range and equity drills are grounded in the engine', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const d = get('rfi-open').generate(mulberry32(seed));
       if (d.input.kind !== 'choice') throw new Error('expected choice');
-      // The prompt names the hand ("Do you open XYs?"); the explanation carries the range.
-      const cls = d.prompt.match(/open (\w{2,3})\?/)![1];
+      // The hand is shown as cards; the explanation names it and carries the range.
+      const cls = handClassOf(d.cards!.cards as [number, number]);
+      expect(d.explanation.startsWith(`${cls} is `)).toBe(true);
       const rangeStr = d.explanation.split('Range: ')[1];
       const shouldOpen = parseRange(rangeStr).has(cls);
       expect(d.input.correct).toBe(shouldOpen ? 0 : 1); // choice 0 = Open
@@ -101,34 +102,42 @@ describe('range and equity drills are grounded in the engine', () => {
     for (let seed = 1; seed <= 25; seed++) {
       const d = get('equity-compare').generate(mulberry32(seed));
       if (d.input.kind !== 'choice') throw new Error('expected choice');
-      const board = d.context[0].replace('Board: ', '').split(' ').map(parseCard);
-      const a = d.context[1].replace('Hand A: ', '');
-      const b = d.context[2].replace('Hand B: ', '');
-      const ha: [number, number] = [parseCard(a.slice(0, 2)), parseCard(a.slice(2, 4))];
-      const hb: [number, number] = [parseCard(b.slice(0, 2)), parseCard(b.slice(2, 4))];
-      const res = handVsHandEquity(ha, hb, board, 4000, 1);
+      const [ha, hb] = d.input.hands as [number, number][];
+      expect(new Set([...ha, ...hb, ...d.cards!.cards]).size).toBe(7); // no card twice
+      const res = handVsHandEquity(ha, hb, d.cards!.cards, 4000, 1);
       const aAhead = res.equity >= 0.5;
       expect(d.input.correct).toBe(aAhead ? 0 : 1);
     }
   });
 
-  it('handClassOf agrees with the class named in an rfi drill', () => {
-    // sanity that the class extracted from the prompt is a real 2/3-char class
-    const d = get('rfi-open').generate(mulberry32(7));
-    const cls = d.prompt.match(/open (\w{2,3})\?/)![1];
-    expect([2, 3]).toContain(cls.length);
-    // a concrete combo of that class round-trips
-    const anyCombo = handClassOf([parseCard('Ah'), parseCard('Kd')]);
-    expect(anyCombo).toBe('AKo');
+  it('push-fold jams exactly the hands in the charted range', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const d = get('push-fold').generate(mulberry32(seed));
+      if (d.input.kind !== 'choice') throw new Error('expected choice');
+      const cls = handClassOf(d.cards!.cards as [number, number]);
+      expect(d.input.correct).toBe(parseRange(d.explanation.split('Range: ')[1]).has(cls) ? 0 : 1); // choice 0 = Jam
+    }
+  });
+
+  it('never spells cards out as text: the question shows them', () => {
+    for (const type of DRILL_TYPES) {
+      for (let seed = 1; seed <= 10; seed++) {
+        const d = type.generate(mulberry32(seed));
+        const text = [d.prompt, d.explanation.split('\n')[0], ...(d.input.kind === 'choice' ? d.input.choices : [])].join(' ');
+        expect(text).not.toMatch(/\b([2-9TJQKA][cdhs])+\b/);
+      }
+    }
+  });
+
+  it('names a class the way the charts do', () => {
+    expect(handClassOf([parseCard('Ah'), parseCard('Kd')])).toBe('AKo');
   });
 });
 
 // --- helpers ---
-function potBet(context: string[]): [number, number] {
-  const pot = Number(context.find((l) => l.startsWith('Pot before'))!.match(/\d+/)![0]);
-  const betLine = context.find((l) => /^(Bet|Amount to call|Bluff size)/.test(l))!;
-  const bet = Number(betLine.match(/\d+/)![0]);
-  return [pot, bet];
+function potBet(prompt: string): [number, number] {
+  const [, pot, bet] = prompt.match(/pot is (\d+) and (?:they|you) (?:bet|bluff) (\d+)/)!;
+  return [Number(pot), Number(bet)];
 }
 function closeTo(a: number, b: number, eps = 0.06): boolean {
   // the drill stores its answer rounded to 0.1, so allow half a rounding step

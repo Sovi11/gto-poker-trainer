@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Drill, DrillCategory, DRILL_CATEGORIES, drillTypesIn, generateDrill, generateDrillByType } from '../drills/types';
+import { Drill, DrillCategory, DRILL_CATEGORIES, DRILL_TYPES, drillTypesIn, generateDrill, generateDrillByType } from '../drills/types';
 import { SchedulerState, EMPTY_SCHEDULER, recordAnswer, dueType, reviewCount } from '../drills/scheduler';
 import { usePersistentState } from '../lib/usePersistentState';
+import { CardRow } from './Card';
 
 type Cat = DrillCategory | 'All';
 
@@ -91,86 +92,49 @@ export function DrillsView() {
   const pct = score.total ? Math.round((score.correct / score.total) * 100) : 0;
 
   return (
-    <div className="view">
+    <div className="view drills">
       <div className="page-head">
-        <div className="drill-head">
-          <div>
-            <h2>Drills</h2>
-            <p className="muted">
-              Endless, auto-graded problems on the math and ranges from the lessons. Answer, check, read the
-              explanation, repeat.
-            </p>
-          </div>
-          <div className="drill-score">
-            <div className="drill-score-main">
-              {score.correct}/{score.total}
-              <span className="muted"> · {pct}%</span>
-            </div>
-            <div className="drill-score-sub">
-              <span className={score.streak >= 3 ? 'streak-hot' : ''}>streak {score.streak}</span>
-              <span className="muted">best {score.best}</span>
-              {reviewCount(scheduler) > 0 && <span className="review-badge">{reviewCount(scheduler)} to review</span>}
-            </div>
-            {score.total > 0 && (
-              <button className="link-btn drill-reset" onClick={resetStats}>
-                reset stats
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="subtabs drill-cats">
+        <h2>Drills</h2>
+        <p className="muted">Quick questions on what the lessons teach. What you miss comes back.</p>
+        <div className="subtabs">
           {DRILL_CATEGORIES.map((c) => (
-            <button key={c} className={cat === c ? 'active' : ''} onClick={() => changeCat(c)}>
+            <button key={c} className={cat === c ? 'active' : ''} aria-pressed={cat === c} onClick={() => changeCat(c)}>
               {c}
             </button>
           ))}
         </div>
-
-        {Object.keys(catStats).length > 0 && (
-          <div className="drill-cat-stats">
-            {Object.entries(catStats).map(([name, s]) => {
-              const acc = Math.round((s.correct / s.total) * 100);
-              return (
-                <span key={name} className={`cat-stat ${acc < 60 ? 'weak' : acc >= 85 ? 'strong' : ''}`}>
-                  {name} {acc}% <span className="muted">({s.total})</span>
-                </span>
-              );
-            })}
-          </div>
-        )}
       </div>
 
       <div className="panel drill-card">
         <div className="drill-tags">
-          <div className={`drill-type-tag cat-${drill.category.toLowerCase()}`}>{drill.category}</div>
-          {isReview && <div className="drill-review-tag">review · you missed this type before</div>}
+          <span className={`drill-type-tag cat-${drill.category.toLowerCase()}`}>{DRILL_TYPES.find((t) => t.id === drill.typeId)?.title}</span>
+          {isReview && <span className="drill-review-tag">You missed this kind before</span>}
         </div>
         <p className="drill-prompt">{drill.prompt}</p>
 
-        {drill.context.length > 0 && (
-          <ul className="drill-context">
-            {drill.context.map((line, i) => (
-              <li key={i}>{line}</li>
-            ))}
-          </ul>
+        {drill.cards && (
+          <div className="drill-cards">
+            <span className="muted small">{drill.cards.label}</span>
+            <CardRow cards={drill.cards.cards} />
+          </div>
         )}
 
         {drill.input.kind === 'choice' ? (
           <div className="drill-choices">
             {drill.input.choices.map((choice, i) => {
-              const correctIdx = drill.input.kind === 'choice' ? drill.input.correct : -1;
+              const { correct, hands } = drill.input as Extract<Drill['input'], { kind: 'choice' }>;
               const cls = [
                 'drill-choice',
                 selected === i ? 'selected' : '',
-                checked && i === correctIdx ? 'correct' : '',
-                checked && selected === i && i !== correctIdx ? 'wrong' : '',
+                checked && i === correct ? 'correct' : '',
+                checked && selected === i && i !== correct ? 'wrong' : '',
               ]
                 .filter(Boolean)
                 .join(' ');
               return (
-                <button key={i} className={cls} disabled={checked} onClick={() => setSelected(i)}>
+                <button key={i} className={cls} aria-pressed={selected === i} disabled={checked} onClick={() => setSelected(i)}>
                   {choice}
+                  {hands && <CardRow cards={hands[i]} small />}
                 </button>
               );
             })}
@@ -180,9 +144,10 @@ export function DrillsView() {
             <input
               type="number"
               inputMode="decimal"
+              aria-label="Your answer"
               value={numInput}
               disabled={checked}
-              placeholder="your answer"
+              placeholder="Your answer"
               onChange={(e) => setNumInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && submit()}
             />
@@ -207,15 +172,37 @@ export function DrillsView() {
 
         <div className="btn-row">
           <button className="primary big" onClick={submit} disabled={!checked && !answerReady}>
-            {checked ? 'Next →' : 'Check'}
+            {checked ? 'Next' : 'Check'}
           </button>
-          {!checked && (
-            <button onClick={() => next()} className="link-btn">
-              Skip
-            </button>
-          )}
+          {!checked && <button onClick={() => next()}>Skip</button>}
         </div>
       </div>
+
+      {score.total > 0 && (
+        <details className="more">
+          <summary>
+            {score.correct} of {score.total} right ({pct}%)
+            {score.streak > 1 && <span className={score.streak >= 3 ? 'streak-hot' : ''}> · {score.streak} in a row</span>}
+            {reviewCount(scheduler) > 0 && <span className="review-badge"> · {reviewCount(scheduler)} to review</span>}
+          </summary>
+          <div className="drill-cat-stats">
+            {Object.entries(catStats).map(([name, s]) => {
+              const acc = Math.round((s.correct / s.total) * 100);
+              return (
+                <span key={name} className={`cat-stat ${acc < 60 ? 'weak' : acc >= 85 ? 'strong' : ''}`}>
+                  {name} {acc}% <span className="muted">({s.total})</span>
+                </span>
+              );
+            })}
+          </div>
+          <p className="muted small">
+            Best run: {score.best} in a row.{' '}
+            <button className="text-btn" onClick={resetStats}>
+              Reset
+            </button>
+          </p>
+        </details>
+      )}
     </div>
   );
 }

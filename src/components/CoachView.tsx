@@ -1,19 +1,21 @@
 import { useMemo, useState } from 'react';
 import { ALL_OPPONENTS, botById, shortName } from '../bots/personalities';
-import { cardToString } from '../engine/cards';
-import { HandRecord, loadHands, setCoachNotes } from '../lib/handHistory';
-import { adviceFor, bandText, coachReport, LEAK_SPOTS, lineTitle, MIN_SPOTS, StatLine } from '../coach/leaks';
-import { CoachNote, handNotes, NOTES_VERSION, rankNotes, savedNotes } from '../coach/notes';
+import { loadHands } from '../lib/handHistory';
+import { adviceFor, bandText, coachReport, LEAK_SPOTS, lineTitle, StatLine } from '../coach/leaks';
 import { STYLE_INFO, styleOf } from '../coach/styles';
-import { CardRow } from './Card';
+import { HandList } from './HandList';
 
-type Tab = 'leaks' | 'opponents' | 'hands';
+type Tab = 'leaks' | 'opponents';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-export function CoachView({ onPlay }: { onPlay: () => void }) {
+/** What a link to the table needs (see App). */
+type PlayLink = { href: string; onClick: () => void };
+
+export function CoachView({ playLink }: { playLink: PlayLink }) {
   const [tab, setTab] = useState<Tab>('leaks');
-  const hands = useMemo(() => loadHands().filter((h) => h.actions && h.seats), []);
+  const [version, bump] = useState(0);
+  const hands = useMemo(() => loadHands().filter((h) => h.actions && h.seats), [version]);
   const report = useMemo(() => coachReport(hands), [hands]);
   const [focus, setFocus] = useState<{ title: string; ids: string[] } | null>(null);
 
@@ -22,47 +24,49 @@ export function CoachView({ onPlay }: { onPlay: () => void }) {
       <div className="view">
         <div className="panel empty-state">
           <h2>Your coach</h2>
-          <p className="muted">
-            Play some hands against the bots and the coach reads every decision you make: which spots you misplay,
-            against which kind of player, and a note on each hand. Hands played before the coach existed aren't included.
-          </p>
-          <button className="primary big" onClick={onPlay}>
-            Sit down and play
-          </button>
+          <p className="muted">Play the bots, and the coach reads every decision you make and finds what to fix first.</p>
+          <a className="link-btn" href={playLink.href} onClick={playLink.onClick}>
+            Pick opponents
+          </a>
         </div>
       </div>
     );
   }
 
   const review = (line: StatLine) => {
-    setFocus({ title: lineTitle(line), ids: line.handIds });
-    setTab('hands');
+    setFocus({ title: `${lineTitle(line)}: the hands behind it`, ids: line.handIds });
+    window.scrollTo(0, 0);
   };
+
+  if (focus) {
+    return (
+      <div className="view">
+        <div className="panel">
+          <button className="link-btn" onClick={() => setFocus(null)}>
+            Back to the coach
+          </button>
+          <h3 className="review-title">{focus.title}</h3>
+          <HandList hands={hands.filter((h) => focus.ids.includes(h.id))} onChange={() => bump((v) => v + 1)} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="view">
       <div className="page-head">
         <h2>Coach</h2>
         <p className="muted">
-          {report.analysed} hands analysed. A leak is only confirmed once the sample is big enough to be sure; until
-          then it is listed as worth watching.
+          What to fix first, from {report.analysed} {report.analysed === 1 ? 'hand' : 'hands'}.
         </p>
-        <div className="subtabs stats-tabs">
+        <div className="subtabs">
           {(
             [
               ['leaks', `Leaks (${report.leaks.length})`],
               ['opponents', 'By opponent'],
-              ['hands', 'Hand review'],
             ] as [Tab, string][]
           ).map(([t, label]) => (
-            <button
-              key={t}
-              className={tab === t ? 'active' : ''}
-              onClick={() => {
-                setTab(t);
-                if (t !== 'hands') setFocus(null);
-              }}
-            >
+            <button key={t} className={tab === t ? 'active' : ''} aria-pressed={tab === t} onClick={() => setTab(t)}>
               {label}
             </button>
           ))}
@@ -71,16 +75,15 @@ export function CoachView({ onPlay }: { onPlay: () => void }) {
 
       {tab === 'leaks' && <Leaks lines={report.leaks} watch={report.watch} onReview={review} />}
       {tab === 'opponents' && <Opponents report={report} onReview={review} />}
-      {tab === 'hands' && (
-        <HandReview hands={hands} focus={focus} onClearFocus={() => setFocus(null)} />
-      )}
 
-      <p className="muted small coach-method">
-        How the coach works: preflop decisions are checked against the study charts. Postflop calls and folds compare
-        the price you were getting with your estimated equity against how that bot bets: its preflop range from how it
-        played, then each hand weighted by how often that bot bets it on this board. These are estimates, not a solver,
-        and implied odds aren't counted.
-      </p>
+      <details className="more">
+        <summary>How the coach works</summary>
+        <p className="muted small">
+          Before the flop it checks you against the starting-hand charts. After it, it compares the price of a call with
+          your chance to win against the hands that bot bets there. These are estimates, not a solver. A leak needs{' '}
+          {LEAK_SPOTS} spots and enough evidence to rule out bad luck; anything less is only worth watching.
+        </p>
+      </details>
     </div>
   );
 }
@@ -95,10 +98,9 @@ function LeakCard({ line, onReview, tone }: { line: StatLine; onReview: (l: Stat
           {bot ? (
             <>
               <span className="bot-avatar">{bot.avatar}</span> vs {bot.name}
-              <span className="muted small"> · {STYLE_INFO[line.style].label}</span>
             </>
           ) : (
-            'Preflop, all tables'
+            'Before the flop'
           )}
         </span>
         <span className={`status-chip ${tone}`}>{tone === 'leak' ? 'Leak' : 'Watch'}</span>
@@ -110,11 +112,11 @@ function LeakCard({ line, onReview, tone }: { line: StatLine; onReview: (l: Stat
           <strong className={line.status === 'leak' ? 'neg' : ''}>{pct(line.rate)}</strong>
         </div>
         <div>
-          <span className="muted small">Target</span>
+          <span className="muted small">Good</span>
           <strong>{bandText(line.band)}</strong>
         </div>
         <div>
-          <span className="muted small">Sample</span>
+          <span className="muted small">Hands</span>
           <strong>
             {line.hits}/{line.n}
           </strong>
@@ -122,12 +124,16 @@ function LeakCard({ line, onReview, tone }: { line: StatLine; onReview: (l: Stat
       </div>
       <p>{advice.text}</p>
       {advice.why && <p className="muted small">{advice.why}</p>}
-      <p className="muted small">
-        Counts {line.def.measures}. Likely true rate {pct(line.ci[0])}–{pct(line.ci[1])}.
-      </p>
+      <details className="more small">
+        <summary>How it is counted</summary>
+        <p className="muted small">
+          {line.def.measures[0].toUpperCase() + line.def.measures.slice(1)}. Allowing for luck, your real rate is likely between {pct(line.ci[0])} and{' '}
+          {pct(line.ci[1])}.
+        </p>
+      </details>
       {line.handIds.length > 0 && (
         <button className="link-btn" onClick={() => onReview(line)}>
-          Review these {line.handIds.length} hands →
+          See {line.handIds.length === 1 ? 'the hand' : `the ${line.handIds.length} hands`}
         </button>
       )}
     </div>
@@ -141,8 +147,7 @@ function Leaks({ lines, watch, onReview }: { lines: StatLine[]; watch: StatLine[
         <div className="panel">
           <h3>No confirmed leaks yet</h3>
           <p className="muted">
-            Either you are playing these spots well, or there aren't enough hands yet to be sure. Each spot needs at
-            least {MIN_SPOTS} examples before the coach will judge it, and {LEAK_SPOTS} before it calls anything a leak.
+            Either you play these spots well, or there are too few hands to be sure.
           </p>
         </div>
       ) : (
@@ -155,7 +160,7 @@ function Leaks({ lines, watch, onReview }: { lines: StatLine[]; watch: StatLine[
       {watch.length > 0 && (
         <div className="panel">
           <h3>Worth watching</h3>
-          <p className="muted small">Off target, but the sample is still too small to be sure.</p>
+          <p className="muted small">These look off, but it could still be luck.</p>
           <div className="leak-grid">
             {watch.slice(0, 6).map((l) => (
               <LeakCard key={`${l.def.id}:${l.vs}`} line={l} onReview={onReview} tone="watch" />
@@ -177,7 +182,7 @@ function Opponents({ report, onReview }: { report: ReturnType<typeof coachReport
     <div className="panel">
       <div className="opp-pills">
         <button className={`opp-pill ${pick === 'table' ? 'on' : ''}`} onClick={() => setPick('table')}>
-          Preflop
+          Before the flop
         </button>
         {ids.map((id) => (
           <button key={id} className={`opp-pill ${pick === id ? 'on' : ''}`} onClick={() => setPick(id)}>
@@ -190,7 +195,7 @@ function Opponents({ report, onReview }: { report: ReturnType<typeof coachReport
           <strong>{STYLE_INFO[styleOf(bot)].label}.</strong> {STYLE_INFO[styleOf(bot)].read}
         </p>
       ) : (
-        <p className="muted">Your first-in decisions at every table, checked against the opening charts.</p>
+        <p className="muted">How you play when nobody has raised yet, checked against the starting-hand charts.</p>
       )}
       <div className="coach-table-wrap">
       <table className="stats-table coach-table">
@@ -198,7 +203,7 @@ function Opponents({ report, onReview }: { report: ReturnType<typeof coachReport
           <tr>
             <th>Spot</th>
             <th>You</th>
-            <th>Target</th>
+            <th>Good</th>
             <th>Spots</th>
             <th />
           </tr>
@@ -215,12 +220,12 @@ function Opponents({ report, onReview }: { report: ReturnType<typeof coachReport
               <td>{l.n}</td>
               <td>
                 {l.status === 'few' ? (
-                  <span className="status-chip few">{l.n === 0 ? 'no spots' : 'few'}</span>
+                  <span className="status-chip few">{l.n === 0 ? 'none yet' : 'too few'}</span>
                 ) : l.status === 'ok' ? (
                   <span className="status-chip ok">on target</span>
                 ) : (
                   <button className={`status-chip ${l.status}`} onClick={() => onReview(l)}>
-                    {l.status === 'leak' ? 'leak' : 'watch'} →
+                    {l.status === 'leak' ? 'leak' : 'watch'}
                   </button>
                 )}
               </td>
@@ -230,132 +235,5 @@ function Opponents({ report, onReview }: { report: ReturnType<typeof coachReport
       </table>
       </div>
     </div>
-  );
-}
-
-const LEVEL_LABEL: Record<CoachNote['level'], string> = { mistake: 'Mistake', warn: 'Check', info: 'Note', good: 'Good' };
-
-function HandReview({
-  hands,
-  focus,
-  onClearFocus,
-}: {
-  hands: HandRecord[];
-  focus: { title: string; ids: string[] } | null;
-  onClearFocus: () => void;
-}) {
-  const [flaggedOnly, setFlaggedOnly] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const list = useMemo(() => {
-    let l = focus ? hands.filter((h) => focus.ids.includes(h.id)) : hands;
-    if (flaggedOnly) l = l.filter((h) => (savedNotes(h) ?? []).some((n) => n.level === 'warn' || n.level === 'mistake'));
-    return l.slice(0, 80);
-  }, [hands, focus, flaggedOnly]);
-
-  return (
-    <div className="panel">
-      <div className="drill-head">
-        <div>
-          <h3>{focus ? focus.title : 'Hand review'}</h3>
-          <p className="muted small">
-            {focus ? `${focus.ids.length} hands behind this leak.` : 'Your recent hands with the coach’s notes on each decision.'}
-          </p>
-        </div>
-        <div className="review-controls">
-          {focus && (
-            <button className="link-btn" onClick={onClearFocus}>
-              show all hands
-            </button>
-          )}
-          <button className="link-btn" onClick={() => setFlaggedOnly((v) => !v)}>
-            {flaggedOnly ? 'show every hand' : 'flagged only'}
-          </button>
-        </div>
-      </div>
-      {list.length === 0 ? (
-        <p className="muted">No hands match.</p>
-      ) : (
-        <div className="hand-list">
-          {list.map((h) => {
-            const notes = savedNotes(h);
-            const flags = notes?.filter((n) => n.level === 'warn' || n.level === 'mistake').length ?? 0;
-            const goods = notes?.filter((n) => n.level === 'good').length ?? 0;
-            return (
-              <div key={h.id} className={`hand-item ${openId === h.id ? 'open' : ''}`}>
-                <button className="hand-summary coach-summary" onClick={() => setOpenId(openId === h.id ? null : h.id)}>
-                  <CardRow cards={h.hole} small />
-                  <span className="hand-board muted">{h.board.length ? h.board.map(cardToString).join(' ') : 'no flop'}</span>
-                  <span className="hand-vs muted small">{h.bots.map((b) => botById(b).avatar).join('')}</span>
-                  <span className="note-badges">
-                    {flags > 0 && <span className="note-badge warn">{flags}</span>}
-                    {goods > 0 && <span className="note-badge good">{goods}</span>}
-                    {notes === null && <span className="note-badge muted">?</span>}
-                  </span>
-                  <span className={`hand-net ${h.net >= 0 ? 'pos' : 'neg'}`}>{h.net > 0 ? `+${h.net}` : h.net}</span>
-                </button>
-                {openId === h.id && <HandCoach hand={h} />}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function HandCoach({ hand }: { hand: HandRecord }) {
-  const notes = useMemo(() => {
-    const stored = savedNotes(hand);
-    if (stored) return stored;
-    const fresh = handNotes(hand);
-    setCoachNotes(hand.id, { v: NOTES_VERSION, notes: fresh });
-    return fresh;
-  }, [hand]);
-
-  // Interleave notes under the log line of the action they are about. The log
-  // has one 'action' line per blind (two) and then one per action.
-  const actionLines = hand.log.filter((l) => l.kind === 'action').length;
-  const aligned = actionLines === (hand.actions?.length ?? 0) + 2;
-  const byAction = new Map<number, CoachNote[]>();
-  for (const n of notes) byAction.set(n.i, [...(byAction.get(n.i) ?? []), n]);
-  let actionNo = -2;
-
-  return (
-    <div className="hand-detail">
-      {!aligned && notes.length > 0 && <NoteList notes={rankNotes(notes)} />}
-      {notes.length === 0 && <p className="muted small coach-none">Nothing flagged in this hand.</p>}
-      <div className="hand-log-replay coach-log">
-        {hand.log.map((l, i) => {
-          const here = l.kind === 'action' ? byAction.get(actionNo++) : undefined;
-          return (
-            <div key={i}>
-              <div className={`log-line ${l.kind}`}>{l.text}</div>
-              {aligned && here && <NoteList notes={here} />}
-            </div>
-          );
-        })}
-      </div>
-      {hand.shown && (
-        <p className="muted small">
-          Shown:{' '}
-          {hand.shown
-            .map((c, seat) => (c && seat !== hand.heroSeat ? `${botById(hand.seats![seat]!).name} ${c.map(cardToString).join(' ')}` : null))
-            .filter(Boolean)
-            .join(', ') || 'only you'}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function NoteList({ notes }: { notes: CoachNote[] }) {
-  return (
-    <ul className="coach-notes">
-      {notes.map((n, i) => (
-        <li key={i} className={`note-${n.level}`}>
-          <span className="note-level">{LEVEL_LABEL[n.level]}</span> {n.text}
-        </li>
-      ))}
-    </ul>
   );
 }

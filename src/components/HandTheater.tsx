@@ -95,7 +95,7 @@ export function HandTheater({
         </button>
         <span className="muted small">
           {state.street} · pot {money(potNow)}
-          {decisions.length > 0 && ` · you got ${right}/${guesses.length}`}
+          {guesses.length > 0 && ` · ${right} of ${guesses.length} right`}
         </span>
       </div>
 
@@ -106,6 +106,7 @@ export function HandTheater({
         pot={potNow}
         showCards={showCards}
         showRealNames={reveal && !hand.anon}
+        yourTurn={pendingDecision !== null}
       />
 
       {pendingDecision !== null && (
@@ -114,7 +115,7 @@ export function HandTheater({
 
       {lastVerdict && (
         <div className={`theater-verdict ${lastVerdict.right ? 'good' : 'bad'}`}>
-          {lastVerdict.right ? '✓ That is what they did — ' : '✗ They actually chose to '}
+          {lastVerdict.right ? '✓ They did the same: ' : '✗ They chose to '}
           <strong>{lastVerdict.actual}</strong>
           {!lastVerdict.right && ` (you said ${lastVerdict.picked})`}.
         </div>

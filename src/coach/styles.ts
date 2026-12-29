@@ -19,14 +19,14 @@ export const STYLE_INFO: Record<Style, { label: string; read: string }> = {
   },
   maniac: {
     label: 'Maniac',
-    read: 'Bets and raises with anything. Call down lighter and let them bluff into you.',
+    read: 'Bets and raises with anything. Call more and let them bluff into you.',
   },
   station: {
     label: 'Calling station',
-    read: 'Calls too much and rarely bluffs. Value-bet thin, never bluff, and fold to their raises.',
+    read: 'Calls too much and rarely bluffs. Bet every decent hand, never bluff, and fold to their raises.',
   },
   reg: {
     label: 'Solid regular',
-    read: 'Plays a balanced game. Stick close to the charts and sound pot-odds decisions.',
+    read: 'Plays a balanced game. Stay close to the charts and the price you are getting.',
   },
 };

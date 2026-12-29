@@ -61,7 +61,10 @@ src/
     daily.ts         · the day's number, streak math, the share text and the "Save to Mindclub" link.
                        mindclub.in's parser.js reads that share text: change both together
   lib/
-    pages.ts         · the menu (Play, Learn, Solver, Stats), each page's #address
+    pages.ts         · the menu (Play, Learn, Solver, Stats), each page's #address; #bots now opens Play
+    studyList.ts     · groups and sort orders for Real hands. Never reorder handLibrary.json: the hand of
+                       the day is picked by position in it
+    cardPick.ts      · typed cards to cards and back, and what a tap in the deck does
     profiles.ts      · players on this device; a first visit gets a guest, so there is no name form.
                        useProfileState never writes on mount: an empty value must not look newer than
                        the account's
@@ -128,14 +131,17 @@ src/
     FeltTable.tsx    · the table for recorded hands (Today, Real hands), up to 10 seats, and the
                        fold / call / raise buttons
     StudyView.tsx, HandTheater.tsx · Real hands: the library, and playing one through
-    SolverView.tsx   · equity tool + charts + push/fold
-    PlayView.tsx     · table setup + live table + result line + one-line coach note
+    SolverView.tsx   · the six tools, listed in TOOLS with their name and one-line intro
+    CardPicker.tsx   · tap a hand or board, then tap cards in the deck (typing works too)
+    PlayView.tsx     · table setup (opponents, with style and leak behind the i; one ALLIN card with its
+                       versions) + live table + result line + one-line coach note
     BetControls.tsx  · your buttons for one decision: sizes, typed amount, keys (F/C/R/1-5), odds
     TableRecords.tsx · beside the table (under it below 1200px): this hand, the session's hand log, the ledger, the chart
     ResultsChart.tsx · running results for you and every bot, one line each
     CoachView.tsx    · Stats → Coach: leaks, per-opponent table, hand review with notes
     LearnView.tsx    · course reader with progress tracking
-    BotsView.tsx     · bot roster with stat bars
+    HandList.tsx     · hands you played, opened to every bet, coach notes and your note. Stats and the
+                       coach both use it, so there is one list
     Card.tsx, RangeGrid.tsx  · shared visual primitives
 ```
 
@@ -157,7 +163,8 @@ src/
 
 ## Adding things
 
-- **New bot**: add an entry to `BOTS` in `personalities.ts`. The decision engine reads its
+- **New bot**: add an entry to `BOTS` in `personalities.ts`: `style` is the few plain words on the card,
+  `archetype` the poker term and `beat` the advice behind the i. The decision engine reads its
   numeric profile — no new code needed unless you want new behavior levers.
 - **New lesson**: add to `CURRICULUM` in `data/lessons.ts`. Body splits on blank lines into `<p>`.
 - **New preflop chart**: add a `PreflopChart` to `ranges.ts` with a valid range string.

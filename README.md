@@ -29,11 +29,14 @@ Four modules, ten lessons, with key-takeaway summaries and progress tracking:
 - **Exploitation** — reading player types, bankroll & tilt (the grind).
 
 ### 🧮 Solver
-- **Hand vs Hand equity** — enter any two hands (A vs B) and an optional board. Exact
-  enumeration when the runout is small, a 30k-hand Monte Carlo otherwise. Shows win / tie /
-  equity and the made hand on the board.
-- **Preflop range charts** — 6-max opening and response ranges on the classic 13×13 grid.
-- **Push / Fold** — heads-up Nash jam/call ranges by effective stack depth.
+Six tools, each with one line on what it answers. Tap cards to pick them, or type "Ah Kh".
+- **Hand vs hand** — two hands and an optional board. Exact when the runout is small, a 30k-board
+  estimate otherwise.
+- **Starting hands** — 6-max opening and response charts on the 13×13 grid.
+- **Jam or fold** — heads-up Nash jam and call charts by stack depth.
+- **Bet math** — what a bet size means for the caller and for the bluffer, and outs.
+- **Bluff balance** — how often to bluff and call on the river, and what a mistake costs.
+- **Solve a river** — a board, two ranges and bet sizes, solved in the browser.
 
 ### 🤖 Bots
 Six opponents, each with a personality profile (tightness, aggression, bluffing, call-happiness,
@@ -42,14 +45,14 @@ by that profile — the nit opens ~18% from the cutoff, the maniac ~52% — so t
 exploitable. Postflop they gauge their equity against a *plausible continuing range*, not a random
 hand, so their reads tighten by street.
 
-| Bot | Archetype | How to beat them |
-|-----|-----------|------------------|
-| 🪨 Rocky the Nit | TAG / Nit | Over-folds — bluff relentlessly. |
-| 🔥 Mad Max | LAG / Maniac | Over-bluffs — tighten up, trap, call lighter. |
-| 🚉 Callie Station | Calling Station | Never folds — value-bet thin, never bluff. |
-| 🤖 GTO Greg | Balanced | Hard to exploit — small edges only. |
-| 🦈 Sharon the Shark | Thinking Reg | Tight-aggressive — the toughest seat. |
-| 🐟 Finn the Fish | Loose Passive | Calls too much — print money patiently. |
+| Bot | How they play | How to beat them |
+|-----|---------------|------------------|
+| 🪨 Rocky the Nit | Waits for great hands | Take the small pots, get out of the way of his raises. |
+| 🔥 Mad Max | Bets with anything | Wait for a decent hand and call. |
+| 🚉 Callie Station | Hates to fold | Never bluff her; bet good hands bigger. |
+| 🤖 GTO Greg | Balanced, hard to read | Small edges only: stay close to the charts. |
+| 🦈 Sharon the Shark | Picks the right fights | The toughest seat: keep pots small without a strong hand. |
+| 🐟 Finn the Fish | Plays too many hands | Be patient and bet for value. |
 
 ### 🃏 Play
 Sit at a Texas Hold'em table against 1–5 bots of your choice. Full betting (blinds, raises,

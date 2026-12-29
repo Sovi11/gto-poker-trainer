@@ -2,7 +2,6 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { SolverView } from './components/SolverView';
 import { PlayView } from './components/PlayView';
 import { LearnView } from './components/LearnView';
-import { BotsView } from './components/BotsView';
 import { DrillsView } from './components/DrillsView';
 import { TodayView } from './components/TodayView';
 import { Theme, useTheme } from './lib/useTheme';
@@ -15,7 +14,7 @@ import { activateProfile, listProfiles, startingProfile } from './lib/profiles';
 import { Cloud, useCloud } from './lib/useCloud';
 import { playLinkTarget } from './lib/deepLink';
 import { wasJustPlaying } from './lib/savedTable';
-import { Page, SECTIONS, pageFromHash, sectionOf } from './lib/pages';
+import { Page, SECTIONS, movedPage, pageFromHash, sectionOf } from './lib/pages';
 
 export default function App() {
   // Resolve who is playing before any child reads scoped storage.
@@ -85,7 +84,12 @@ function Trainer({
   const cloud = useCloud(profileId, onChange, onAccount);
 
   useEffect(() => {
-    const on = () => setPage(pageFromHash(window.location.hash) ?? 'today');
+    const on = () => {
+      const moved = movedPage(window.location.hash);
+      if (moved) window.history.replaceState(null, '', `#${moved}`);
+      setPage(pageFromHash(window.location.hash) ?? 'today');
+    };
+    if (movedPage(window.location.hash)) on();
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
@@ -95,15 +99,10 @@ function Trainer({
     href: `#${id}`,
     'aria-current': page === id ? ('page' as const) : undefined,
     onClick: () => {
-      setPlayBot(null); // a bot picked under Opponents applies to that one visit
+      setPlayBot(null); // a bot from a ?play= link applies to that one visit
       window.scrollTo(0, 0);
     },
   });
-  const go = (id: Page, bot: string | null = null) => {
-    setPlayBot(bot);
-    window.location.hash = id;
-    window.scrollTo(0, 0);
-  };
   const section = sectionOf(page);
 
   return (
@@ -150,16 +149,15 @@ function Trainer({
         {page === 'study' && <StudyView />}
         {page === 'drills' && <DrillsView />}
         {page === 'solver' && <SolverView />}
-        {page === 'bots' && <BotsView onPlay={(id) => go('play', id)} />}
         {page === 'play' && <PlayView initialBotId={playBot} />}
-        {page === 'coach' && <CoachView onPlay={() => go('play')} />}
+        {page === 'coach' && <CoachView playLink={to('play')} />}
         {page === 'stats' && <StatsView />}
         {page === 'account' && (
           <AccountView current={profileId} onPick={onPick} onChange={onChange} theme={theme} onTheme={onTheme} />
         )}
       </main>
 
-      <footer className="footer">Built for study. Ranges are solver-derived references, not a live solver.</footer>
+      <footer className="footer">For learning and practice. No real money.</footer>
 
       <nav className="bottomnav" aria-label="Main">
         <a {...to('today')} className={page === 'today' ? 'on' : ''}>

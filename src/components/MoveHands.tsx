@@ -58,11 +58,11 @@ export function MoveHands({ hands, onAdded }: { hands: number; onAdded: () => vo
   };
 
   return (
-    <div className="panel move-hands">
-      <h3>Hands from another address</h3>
+    <details className="more move-hands" open={!secure}>
+      <summary>{secure ? 'Played before the move to foldcalljam.com? Bring your old hands over' : 'Your hands are at another address'}</summary>
       <p className="muted small">
         {secure
-          ? 'Played before the site moved to foldcalljam.com? Those hands are still in this browser, under the old address. Copying them here leaves the old ones in place.'
+          ? 'They are still in this browser, under the old address. This copies them here and leaves the old ones where they are. A file works for backups and other browsers.'
           : 'You are on the http version of this site. Hands played here do not show on https://foldcalljam.com. Save them to a file, then load the file there.'}
       </p>
       <div className="btn-row">
@@ -96,6 +96,6 @@ export function MoveHands({ hands, onAdded }: { hands: number; onAdded: () => vo
           </>
         )}
       </p>
-    </div>
+    </details>
   );
 }
