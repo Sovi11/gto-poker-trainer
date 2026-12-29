@@ -18,12 +18,17 @@ export interface Spot {
   villainPos?: string;
   villainNote?: string; // e.g. "Calling station"
   board?: string[]; // e.g. ["Kh", "7h", "2c"]
-  pot: number;
+  pot: number; // before the flop: every chip in; after it: the pot before villain's bet
   toCall?: number;
   history?: string[]; // prior action lines
   question: string;
   options: SpotOption[]; // exactly one should be verdict: 'best'
   moral: string; // ties the decision back to the lesson
+}
+
+/** The pot you would win by calling: villain's bet counted, your call not. */
+export function potWithBet(spot: Spot): number {
+  return spot.pot + (spot.board?.length ? (spot.toCall ?? 0) : 0);
 }
 
 export interface Lesson {
@@ -52,13 +57,13 @@ export const CURRICULUM: Module[] = [
         id: 'what-is-gto',
         title: 'What GTO actually means',
         minutes: 6,
-        body: `GTO — Game Theory Optimal — is a strategy that cannot be exploited, no matter what your opponent does. It is the Nash equilibrium of poker: if you play it, the best your opponent can do is break even against you (minus the rake).
+        body: `GTO — Game Theory Optimal — is a strategy that cannot be exploited, no matter what your opponent does. It is the Nash equilibrium of poker: if you play it heads-up, the best your opponent can do is break even against you (before the rake). With more players that promise no longer holds exactly, but it is still the best starting point.
 
 A common misconception: GTO is NOT about always making the "best" play against a specific opponent. That's *exploitative* play. GTO is the unexploitable baseline. You study GTO so you have a default, then you deviate to exploit mistakes you actually observe.
 
 Why learn it first? Because you can't recognize a mistake until you know what the unexploitable play looks like. A player who calls too much (a station) is only "too much" relative to the GTO calling frequency. Learn the baseline; print money by deviating.
 
-On this site: the Solver shows you equilibrium-ish ranges and exact hand-vs-hand equities. At the table you can practice deviating against bots whose leaks you can see.`,
+On this site: the Solver shows you equilibrium-ish ranges and hand-vs-hand equities. At the table you can practice deviating against bots whose leaks you can see.`,
         takeaways: [
           'GTO = unexploitable baseline (Nash equilibrium), not "best vs this villain".',
           'Exploitative play = deviating from GTO to punish a specific leak.',
@@ -99,16 +104,17 @@ On this site: the Solver shows you equilibrium-ish ranges and exact hand-vs-hand
         id: 'equity-and-odds',
         title: 'Equity, pot odds, and EV',
         minutes: 8,
-        body: `Equity is your share of the pot if the hand went to showdown right now, expressed as a percentage. AKs vs QQ all-in preflop is about 46% / 54% — AK is a slight underdog.
+        body: `Equity is your average share of the pot if all the remaining cards were dealt with no more betting, expressed as a percentage. AKs vs QQ all-in preflop is about 46% / 54% — AK is a slight underdog.
 
-Pot odds are the price you're being offered. If the pot is 100 and you must call 50, you're risking 50 to win 150, so you need to win 50/150 = 33% of the time to break even. If your equity beats your pot odds, calling is +EV.
+Pot odds are the price you're being offered. If the pot is 100 and he bets 50, you're risking 50 to win 150. The final pot is 200, so you need to win 50 / 200 = 25% of the time to break even. If your equity beats your pot odds, calling is +EV.
 
 EV (expected value) ties it together:
-  EV(call) = (equity × pot_if_you_win) − (1 − equity) × call_amount
+  EV(call) = (equity × pot) − (1 − equity) × call_amount
+Here the pot includes his bet but not your call: 150 in the example.
 
 The single most common beginner leak is calling with worse equity than the pot odds require — "chasing" draws that don't pay. Use the Solver to internalize how much equity real hands and draws actually have. A flush draw on the flop is ~35% to get there by the river; a gutshot is ~16%.`,
         takeaways: [
-          'Pot odds = call / (pot + call) → the equity you need to break even.',
+          'Pot odds = call / (pot + his bet + your call) → the equity you need to break even.',
           'Call when equity > required equity from pot odds.',
           'Flush draw ≈ 35% by river, open-ender ≈ 32%, gutshot ≈ 16%.',
         ],
@@ -126,12 +132,12 @@ The single most common beginner leak is calling with worse equity than the pot o
             {
               label: 'Call 50',
               verdict: 'best',
-              because: 'You need 50 / (100 + 50) = 33% to call. A flush draw is ~36% by the river (9 outs × 4). 36% > 33%, so calling is +EV.',
+              because: 'You need 50 / (100 + 50 + 50) = 25% to call. The flush gets there about 35% of the time by the river, and about 19% on the next card alone. The nut flush also wins extra bets when it comes in, so calling is +EV.',
             },
             {
               label: 'Fold',
               verdict: 'bad',
-              because: 'You’re folding a hand with more equity (36%) than the price you’re getting (33%) — that leaves money on the table.',
+              because: 'You’re folding a hand that gets there about 35% of the time by the river when the price asks for 25% — that leaves money on the table.',
             },
             {
               label: 'Raise to 150',
@@ -139,7 +145,7 @@ The single most common beginner leak is calling with worse equity than the pot o
               because: 'A semi-bluff raise is defensible with the nut draw, but the pure call is simpler and lower-variance here.',
             },
           ],
-          moral: 'Compare your equity to the pot-odds price: 36% beats the 33% you need → continue.',
+          moral: 'Compare your equity to the pot-odds price: about 35% by the river beats the 25% you need → continue.',
         },
       },
       {
@@ -148,13 +154,13 @@ The single most common beginner leak is calling with worse equity than the pot o
         minutes: 7,
         body: `An "out" is a card that improves you to what will likely be the best hand. Counting outs and converting them to equity is the fastest math at the table.
 
-The rule of 2 & 4: on the flop (two cards to come) multiply your outs by 4; on the turn (one to come) multiply by 2. It’s an approximation — it slightly overshoots for large out counts — but it’s close enough to make decisions.
+The rule of 2 & 4: on the flop (two cards to come) multiply your outs by 4; on the turn (one to come) multiply by 2. It’s an approximation — it slightly overshoots for large out counts — but it’s close enough to make decisions. Use ×4 only when you’ll see both cards for one price, such as an all-in. If he can bet again on the turn, use ×2.
 
-Know the common draws cold: a flush draw is 9 outs (~36% on the flop, ~18% on the turn), an open-ended straight draw is 8 (~32% / ~16%), a gutshot is 4 (~16% / ~8%), and two overcards are ~6. Combo draws (flush + straight) can be 12–15 outs and are often favourites.
+Know the common draws cold: a flush draw is 9 outs (~36% on the flop, ~18% on the turn), an open-ended straight draw is 8 (~32% / ~16%), a gutshot is 4 (~16% / ~8%), and two overcards are ~6. Combo draws (flush + straight) can be 12–15 outs: close to a coin flip, and a favourite from 14 outs up.
 
 Discount dirty outs. A card that completes your straight but also puts a flush on board, or pairs the board to give someone a boat, isn’t a full out. Count clean outs — the ones that actually win.`,
         takeaways: [
-          'Rule of 4 on the flop, rule of 2 on the turn (outs → equity %).',
+          'Rule of 4 when you’ll see both cards for one price, rule of 2 for one card (outs → equity %).',
           'Flush draw 9 outs, OESD 8, gutshot 4, two overcards ~6.',
           'Discount outs that also improve villain (dirty outs).',
         ],
@@ -185,7 +191,7 @@ Discount dirty outs. A card that completes your straight but also puts a flush o
               because: 'A semi-bluff with the nut draw is fine, but with such a small bet and great price the pure call is lower-variance.',
             },
           ],
-          moral: 'On the turn use ×2, on the flop ×4 — then compare to the pot-odds price.',
+          moral: 'One card to come: ×2. Two cards for one price: ×4. Then compare to the pot-odds price.',
         },
       },
       {
@@ -250,11 +256,11 @@ Blockers are a tie-breaker, not a licence to bluff anything: you still need a be
           'Best bluffs block value and unblock folds; blockers break ties.',
         ],
         spot: {
-          scenario: 'River · four hearts on board and you’re deciding whether to bluff.',
+          scenario: 'River · three hearts on board and you’re deciding whether to bluff.',
           heroPos: 'BTN',
           heroCards: ['Ah', '7c'],
           villainPos: 'BB',
-          board: ['Kh', '9h', '5h', '2h', '8c'],
+          board: ['Kh', '9h', '5h', '2s', '8c'],
           pot: 100,
           history: ['You barrel the flop, check the turn', 'River: 8♣', 'BB checks to you'],
           question: 'You have the A♥ but otherwise nothing. Bluff or give up?',
@@ -262,7 +268,7 @@ Blockers are a tie-breaker, not a licence to bluff anything: you still need a be
             {
               label: 'Bet big (bluff)',
               verdict: 'best',
-              because: 'You hold the A♥ — the nut-flush blocker. Villain almost never has the nut flush, so you credibly rep it and fold out their weaker flushes and pairs. Prime bluff.',
+              because: 'You hold the A♥ — the nut-flush blocker. Villain can never have the nut flush, so you credibly rep it and fold out their weaker flushes and pairs. Prime bluff.',
             },
             {
               label: 'Check (give up)',
@@ -301,7 +307,7 @@ Practically: before you act, ask "what does villain’s range look like here, an
           villainPos: 'UTG',
           villainNote: 'tight reg',
           board: [],
-          pot: 35,
+          pot: 40,
           toCall: 15,
           history: ['UTG (tight) opens to 25', 'Folds to you in the BB'],
           question: 'Facing a tight UTG range with 8♠8♦, what’s the best play?',
@@ -355,7 +361,7 @@ Track the quality of your decisions, not the graph. Over enough hands the EV sho
             {
               label: 'Fold',
               verdict: 'best',
-              because: 'You need 100 / (100 + 200) = 33% to be good. If villain bluffs ~25% of the time, your bluff-catcher wins only 25% < 33% → folding is +EV, even though you’ll sometimes be shown a bluff.',
+              because: 'You need 100 / (100 + 200) = 33% to be good. If villain bluffs ~25% of the time, your bluff-catcher wins only 25% < 33% → calling loses about 25 chips on average and folding loses nothing more, even though you’ll sometimes be shown a bluff.',
             },
             {
               label: 'Call',
@@ -384,14 +390,14 @@ Track the quality of your decisions, not the graph. Over enough hands the EV sho
         minutes: 7,
         body: `Acting last is a structural, permanent edge. In position (IP) you see what your opponent does before you decide; out of position (OOP) you're guessing. This is why the Button is the most profitable seat and the blinds are the least.
 
-The practical consequence: open wider in late position, tighter in early position. Under the gun (UTG) you might open 15% of hands; on the Button you can open 45%+. Not because the cards are different — because position lets you realize more equity with the same cards.
+The practical consequence: open wider in late position, tighter in early position. Under the gun (UTG) you might open about 13% of hands; on the Button you can open about 42%. Not because the cards are different — because position lets you realize more equity with the same cards.
 
 "Realizing equity" means actually getting to showdown and winning the share your cards deserve. OOP, you realize less than your raw equity because you face tough decisions; IP, you realize more. A hand like 76s is a fold UTG but a profitable open on the Button.
 
-On this site: Solver → Preflop Charts shows position-by-position opening ranges. Notice how the grid expands as position improves.`,
+On this site: Solver → Starting hands shows position-by-position opening ranges. Notice how the grid expands as position improves.`,
         takeaways: [
           'Position = information = the biggest structural edge in poker.',
-          'Open tighter early (UTG ~15%), wider late (BTN ~45%).',
+          'Open tighter early (UTG ~13%), wider late (BTN ~42%).',
           'IP you over-realize equity; OOP you under-realize it.',
         ],
         spot: {
@@ -407,12 +413,12 @@ On this site: Solver → Preflop Charts shows position-by-position opening range
             {
               label: 'Fold',
               verdict: 'best',
-              because: 'With five players behind and the worst position all hand, 76s under-realises its equity badly — it needs position to pay off. The seat, not the cards, makes this decision.',
+              because: 'With five players behind, three of whom act after you on every street, 76s under-realises its equity badly — it needs position to pay off. The seat, not the cards, makes this decision.',
             },
             {
               label: 'Open-raise',
               verdict: 'bad',
-              because: 'Out of position against five unknown hands, a small suited connector wins less than it costs long-run — this is exactly the marginal open that position is supposed to filter out.',
+              because: 'With five unknown hands behind you, a small suited connector wins less than it costs long-run — this is exactly the marginal open that position is supposed to filter out.',
             },
             {
               label: 'Limp and see a flop',
@@ -437,7 +443,7 @@ The shape of a good RFI range:
 
 Don't memorize 1,326 combos. Memorize the *edges* of each range — the weakest hand you'd open from each seat — and the shape fills in. Use the chart grids until the patterns are automatic, then drill them.
 
-On this site: open Solver → Preflop Charts, pick a position, and study the grid. The table deals real hands so you can test whether you'd open them.`,
+On this site: open Solver → Starting hands, pick a position, and study the grid. The table deals real hands so you can test whether you'd open them.`,
         takeaways: [
           'RFI = the hands you open when first to act.',
           'Memorize the edges of each range, not every combo.',
@@ -456,7 +462,7 @@ On this site: open Solver → Preflop Charts, pick a position, and study the gri
             {
               label: 'Fold',
               verdict: 'best',
-              because: 'ATo sits just outside a standard UTG range (AJo+ opens; ATs opens but ATo doesn’t). When it gets called it’s often dominated by AJ–AK and plays out of position all hand — the classic edge-of-range trap.',
+              because: 'ATo sits just outside a standard UTG range (AJo+ opens; ATs opens but ATo doesn’t). When it gets called it’s often dominated by AJ–AK, and three of the players behind act after you on every street — the classic edge-of-range trap.',
             },
             {
               label: 'Open-raise',
@@ -478,13 +484,13 @@ On this site: open Solver → Preflop Charts, pick a position, and study the gri
         minutes: 9,
         body: `A 3-bet is a reraise of an open. A good 3-betting range has two parts: value (the hands you’re happy to get all-in or barrel) and bluffs (hands that fold out better and flop well when called).
 
-Two shapes. A polarized 3-bet — premiums plus non-obvious bluffs like A5s and suited gappers — is used against tight openers you can’t profitably flat. A linear (merged) 3-bet — all your strong hands, no thin bluffs — is used against loose or late-position openers who fold too much.
+Two shapes. A polarized 3-bet — premiums plus bluffs like A5s and suited gappers — works against players who fold a lot to 3-bets, or when you can just call with the middle of your range. A linear 3-bet — all your strong hands, few pure bluffs — works against players who call too much, or from seats where you never just call.
 
-Pick bluffs with blockers. A5s is the archetype: it blocks AA and AK, makes the wheel and the nut flush, and unblocks the hands villain folds. That’s why solvers 3-bet A5s far more than A9o.
+Pick bluffs with blockers. A5s is the archetype: it blocks AA and AK, and makes the wheel and the nut flush. That’s why solvers 3-bet A5s far more than A9o.
 
 Size ~3× the open in position, ~4× out of position (you want a bigger pot when you can’t see their action postflop).`,
         takeaways: [
-          '3-bet polarized vs tight openers, linear (merged) vs loose/late ones.',
+          '3-bet polarized when they fold a lot or you can also call; linear when they call too much or you never just call.',
           'Bluff 3-bets want blockers that flop well — A5s over A9o.',
           'Size bigger out of position (~4×) than in position (~3×).',
         ],
@@ -502,7 +508,7 @@ Size ~3× the open in position, ~4× out of position (you want a bigger pot when
             {
               label: '3-bet',
               verdict: 'best',
-              because: 'A5s is the model 3-bet bluff: it blocks AA/AK, makes the wheel and the nut flush, and unblocks folds. You apply pressure with position and a great blocker.',
+              because: 'A5s is the model 3-bet bluff: it blocks AA/AK, and makes the wheel and the nut flush. You apply pressure with position and a great blocker.',
             },
             {
               label: 'Flat call',
@@ -540,7 +546,7 @@ The one rule that never changes: premiums like AK and QQ+ are never a fold to a 
           heroCards: ['Ah', 'Ks'],
           villainPos: 'BB',
           board: [],
-          pot: 115,
+          pot: 120,
           toCall: 65,
           history: ['You open BTN to 25', 'BB 3-bets to 90'],
           question: 'You have AKo in position facing a 3-bet. What’s best?',
@@ -570,14 +576,14 @@ The one rule that never changes: premiums like AK and QQ+ are never a fold to a 
         minutes: 8,
         body: `The big blind is a losing seat — but it’s losing *less* when you defend correctly. Two structural facts make you defend wide: you’ve already posted one blind (a discount on the call), and you close the action (no one can raise behind you).
 
-Against a 2.5× steal you’re getting roughly 2-to-1, so you need only about 30% equity to continue — and almost any two semi-connected or suited cards clear that bar against a wide stealing range. That’s why the BB defends far wider than any other seat.
+Against a 2.5× steal you’re getting about 2.7-to-1, so you need only about 27% equity to continue — and almost any two semi-connected or suited cards clear that bar against a wide stealing range. That’s why the BB defends far wider than any other seat.
 
 The catch is you’ll be out of position postflop, so you don’t defend pure trash, and you tilt your range toward hands that make top pair, good draws, or have blocker/nut potential. Split your continues into a wide flatting range and a polar 3-bet range.
 
 Defend widest against the button and small blind (widest steal ranges), tighter against early-position opens (stronger ranges).`,
         takeaways: [
           'The BB gets a price discount and closes the action → defend wide.',
-          '~2-to-1 vs a 2.5× steal means you need only ~30% equity to call.',
+          'About 2.7-to-1 vs a 2.5× steal means you need only ~27% equity to call.',
           'Defend widest vs BTN/SB steals, tighter vs early-position opens.',
         ],
         spot: {
@@ -586,15 +592,15 @@ Defend widest against the button and small blind (widest steal ranges), tighter 
           heroCards: ['Kc', '9d'],
           villainPos: 'BTN',
           board: [],
-          pot: 35,
+          pot: 40,
           toCall: 15,
           history: ['BTN opens to 25', 'SB folds, action on you'],
-          question: 'You hold K9o closing the action for 15 more into 35. Defend?',
+          question: 'You hold K9o closing the action for 15 more into 40. Defend?',
           options: [
             {
               label: 'Call',
               verdict: 'best',
-              because: 'You’re getting better than 2-to-1 and closing the action against a wide button range. K9o makes plenty of top pairs and clears the ~30% equity bar easily — a clear defend.',
+              because: 'You’re getting about 2.7-to-1 and closing the action against a wide button range. K9o makes plenty of top pairs and clears the ~27% equity bar easily — a clear defend.',
             },
             {
               label: 'Fold',
@@ -821,10 +827,10 @@ You have two continuing actions: check-call the hands that want to realise equit
           heroPos: 'BB',
           heroCards: ['Th', '9h'],
           villainPos: 'BTN',
-          board: ['Qs', '8d', '3c'],
+          board: ['Qs', '8d', '3h'],
           pot: 60,
           toCall: 20,
-          history: ['You call the BTN open from the BB', 'Flop: Q♠ 8♦ 3♣', 'BTN c-bets 20 into 60'],
+          history: ['You call the BTN open from the BB', 'Flop: Q♠ 8♦ 3♥', 'BTN c-bets 20 into 60'],
           question: 'You have T9 (a gutshot + backdoor flush + backdoor straight). What’s best?',
           options: [
             {
@@ -951,15 +957,15 @@ The mirror-image mistake is bluffing hands that had showdown value (turning a ha
           heroPos: 'BTN',
           heroCards: ['Qc', '9c'],
           villainPos: 'BB',
-          board: ['Js', 'Td', '6c', '2h', '8h'],
+          board: ['Js', 'Td', '6c', '2h', '3h'],
           pot: 70,
-          history: ['You barreled the flop and turn with a straight draw', 'River: 8♥ — your draw misses', 'BB checks'],
+          history: ['You barreled the flop and turn with a straight draw', 'River: 3♥ — your draw misses', 'BB checks'],
           question: 'You have Q-high, no showdown value. Bet or check?',
           options: [
             {
               label: 'Bet (bluff)',
               verdict: 'best',
-              because: 'Q-high never wins at showdown, so betting is your only path to the pot. You credibly rep the missed and made straights (7-9, QK) and fold out villain’s weak pairs.',
+              because: 'Q-high almost never wins at showdown, so betting is your only path to the pot. You credibly rep sets, two pair and overpairs, and fold out villain’s weak pairs.',
             },
             {
               label: 'Check',
@@ -995,9 +1001,9 @@ Balance matters — if you only check-raise the nuts, villain folds everything b
           heroCards: ['Ah', 'Kh'],
           villainPos: 'BTN',
           board: ['9h', '6h', '2s'],
-          pot: 40,
+          pot: 55,
           toCall: 25,
-          history: ['You defend the BB, flop 9♥ 6♥ 2♠', 'You check, BTN c-bets 25 into 40'],
+          history: ['You defend the BB, flop 9♥ 6♥ 2♠', 'You check, BTN c-bets 25 into 55'],
           question: 'You have the nut-flush draw with two overcards. Best line?',
           options: [
             {
@@ -1066,7 +1072,7 @@ The read flips the decision: fold equity exists against thinking players and dis
         id: 'polarization',
         title: 'Polarized vs merged ranges',
         minutes: 8,
-        body: `A polarized range is "nuts or nothing" — strong value hands plus bluffs, with little in between. A merged (or linear/condensed) range is made of solid-but-not-nutted value hands and few pure bluffs.
+        body: `A polarized range is "nuts or nothing" — strong value hands plus bluffs, with little in between. A merged range is mostly solid value hands, from strong down to medium, with few pure bluffs. Two related words: linear means your best hands from the top down, condensed means the middle without the very best.
 
 You bet polarized with big sizing: you want to charge draws and get max value from the nuts, and your bluffs need fold equity. You bet merged with small sizing: you're betting medium-strength hands for thin value and protection, and you don't want to get raised off them.
 
@@ -1185,7 +1191,7 @@ The requirement is that you actually have the nutted hands in your range on this
             {
               label: 'Overbet',
               verdict: 'best',
-              because: 'You hold the nut flush and a clear nut advantage against a capped range. Overbetting extracts maximum value from their ace-x and sets, and the same size powers your bluffs.',
+              because: 'You hold the nut flush and a clear nut advantage against a capped range. Overbetting extracts maximum value from smaller flushes like Q♦ and J♦, and the same size powers your bluffs.',
             },
             {
               label: 'Bet ⅓ pot',
@@ -1250,12 +1256,12 @@ Paired and monotone boards have their own logic (fewer combos of strong hands, f
         minutes: 8,
         body: `Every postflop decision is your whole range against villain’s whole range on this specific board. The first question is always: whose preflop range connects harder here?
 
-The player with the range (and nut) advantage should bet more often; the other should check and defend. On A-K-4 the preflop raiser is favoured — their range is full of big cards. On 6-5-4 the wide caller is favoured — they defend far more small and connected hands that make straights, two pair, and sets, while the raiser’s range is mostly overcards that missed.
+The player with the range (and nut) advantage should bet more often; the other should check and defend. On A-K-4 the preflop raiser is favoured — their range is full of big cards. On 6-5-4 that edge disappears — the caller defends plenty of small, connected hands that make straights and two pair, while much of the raiser’s range is overcards that missed. The two ranges end up close to even.
 
 Training your eye to read this at a glance is one of the highest-leverage postflop skills: it tells you whether to be the aggressor or the defender before you ever think about your own two cards.`,
         takeaways: [
           'Ask who the board favours before deciding to bet or check.',
-          'High/disconnected boards favour the raiser; low/connected boards favour the caller.',
+          'High boards favour the raiser; on low, connected boards that edge mostly disappears.',
           'The player with range advantage bets more; the other defends.',
         ],
         spot: {
@@ -1269,22 +1275,22 @@ Training your eye to read this at a glance is one of the highest-leverage postfl
           question: 'On 6-5-4, who has the range advantage — and what does it imply?',
           options: [
             {
-              label: 'The BB caller — so check a lot',
+              label: 'Your edge is gone — so check a lot',
               verdict: 'best',
-              because: 'The BB defends tons of 87, 76, 53, 33, 44 — straights, two pair, sets — while your raising range is mostly overcards that whiffed. They have the range and nut advantage, so you check much more here.',
+              because: 'It is about even here, against roughly 55% for you on A-K-4. The BB has at least as many straights, two pairs and sets (87, 65, 54, 44) as you do, while much of your range is overcards that missed. So check much more.',
             },
             {
               label: 'The preflop raiser — bet small and often',
               verdict: 'bad',
-              because: 'That’s the dry-high-board play. On 6-5-4 your range is largely overcards; blasting away runs into a range that hits this board far harder.',
+              because: 'That’s the play on high, dry boards. On 6-5-4 much of your range is overcards, so betting everything runs into as many strong hands as you hold yourself.',
             },
             {
-              label: 'Neither — sizing doesn’t matter',
+              label: 'It doesn’t matter — just play your two cards',
               verdict: 'bad',
-              because: 'Range advantage almost always tilts one way; ignoring it is how you c-bet into the exact ranges that crush you.',
+              because: 'How both ranges meet the board decides how often you can bet. Ignoring it is how you c-bet into the exact hands that crush you.',
             },
           ],
-          moral: 'Read who the board favours first — low connected boards belong to the caller, not the raiser.',
+          moral: 'Read who the board favours first — on low, connected boards the raiser’s usual edge is gone.',
         },
       },
       {
@@ -1312,14 +1318,14 @@ The mental adjustment is discipline: respect that in a family pot, someone proba
           question: 'Three-way on J-T-5 two-tone with AJ. What’s best?',
           options: [
             {
-              label: 'Check (pot control)',
+              label: 'Bet about half pot',
               verdict: 'best',
-              because: 'Three-way on a draw-heavy board, top pair plays more like a bluff-catcher. Betting into two ranges full of pairs, draws, and two-pair combos bloats the pot with a vulnerable hand.',
+              because: 'You are ahead of nearly everything that calls, and the many draws should pay to see a card. If you get raised, slow down.',
             },
             {
-              label: 'Bet big for value',
-              verdict: 'bad',
-              because: 'AJ isn’t strong enough to build a big pot into two players on a board this wet — you get called or raised by better far too often.',
+              label: 'Check (pot control)',
+              verdict: 'ok',
+              because: 'Checking keeps the pot small, but it gives two players a free card on a board full of draws.',
             },
             {
               label: 'Bluff-raise if bet into',
@@ -1327,7 +1333,7 @@ The mental adjustment is discipline: respect that in a family pot, someone proba
               because: 'Bluffing multiway is spew — with two ranges to fold out, your fold equity collapses.',
             },
           ],
-          moral: 'Multiway pots demand caution: fewer bluffs, tighter value, respect that someone has it.',
+          moral: 'Multiway pots demand caution: fewer bluffs and tighter value — but top pair with the best kicker still bets.',
         },
       },
       {
@@ -1347,17 +1353,17 @@ Both plays hunt the same signal: a checked-through street usually means neither 
         spot: {
           scenario: 'Turn · the flop checked through and a good card comes for your range.',
           heroPos: 'BB',
-          heroCards: ['Kc', 'Jc'],
+          heroCards: ['Jc', 'Tc'],
           villainPos: 'BTN',
           board: ['8s', '5d', '2c', 'Qh'],
           pot: 45,
           history: ['You call in the BB', 'Flop 8♠ 5♦ 2♣ checks through', 'Turn: Q♥'],
-          question: 'The button checked back the flop (capping their range). You have KJ with a gutshot. Best play?',
+          question: 'The button checked back the flop (capping their range). You have JT with a gutshot. Best play?',
           options: [
             {
               label: 'Probe (bet the turn)',
               verdict: 'best',
-              because: 'The flop check-back caps the button at weak/medium hands. The Q favours your range, and KJ has two overs plus a gutshot to barrel — leading takes it away or sets up a bluff.',
+              because: 'The flop check-back caps the button at weak/medium hands. JT can’t win at showdown yet, and it has a gutshot to fall back on — leading takes the pot now or sets up a river bluff.',
             },
             {
               label: 'Check again',
@@ -1386,7 +1392,7 @@ Both plays hunt the same signal: a checked-through street usually means neither 
         minutes: 8,
         body: `Minimum defence frequency answers one question: how much of my range must I continue so villain can’t profit by betting any two cards? The formula is MDF = pot / (pot + bet).
 
-If you defend less than that, villain’s pure bluffs print automatically — they can bet the worst hand in their range and show a profit, because you fold too often. MDF is the ceiling on how much you’re allowed to fold: the fold fraction is alpha = bet / (pot + bet) = 1 − MDF.
+If you defend less than that, villain’s pure bluffs print automatically — they can bet the worst hand in their range and show a profit, because you fold too often. The other side of it is alpha, the ceiling on how much you’re allowed to fold: alpha = bet / (pot + bet) = 1 − MDF.
 
 One nuance: MDF is a defensive floor against a balanced or unknown bettor. Against someone who under-bluffs (a nit), you should fold *more* than MDF — that’s exploitation, which comes later. But as a baseline, defend to MDF and villain can’t bet you off the pot for free.`,
         takeaways: [
@@ -1443,9 +1449,9 @@ Bigger bluffs need to succeed more often — but they also let you fold more whe
           heroPos: 'BTN',
           heroCards: ['7d', '6d'],
           villainPos: 'BB',
-          board: ['Qc', '8s', '3d'],
+          board: ['Qd', '8d', '3s', '2h', 'Kc'],
           pot: 60,
-          history: ['You have a busted hand and are thinking about firing pot'],
+          history: ['Your flush draw missed and you are thinking about firing pot'],
           question: 'You bet pot (60) as a pure bluff. How often must it work to break even?',
           options: [
             {
@@ -1591,7 +1597,7 @@ So you distribute your nutted hands across lines: bet most of them, but slow-pla
             {
               label: 'Always check to trap',
               verdict: 'bad',
-              because: 'Pure slow-playing forfeits value and protection on a board with obvious draws, and over-loads your checking range with monsters your bets then lack.',
+              because: 'Pure slow-playing forfeits value from every king and eight that would call, and over-loads your checking range with monsters your bets then lack.',
             },
           ],
           moral: 'Distribute strong hands across lines — a protected checking range can’t be run over.',
@@ -1603,7 +1609,7 @@ So you distribute your nutted hands across lines: bet most of them, but slow-pla
         minutes: 7,
         body: `Raw equity is what your hand is worth at showdown; realized equity is what you actually capture, and the two are rarely equal. In position you realize *more* than your share — you see villain act, control the pot size, and fold less often to aggression. Out of position you realize less.
 
-Suitedness and connectedness do the same thing: a suited, connected hand makes flushes and straights, gives you draws to continue with, and folds less awkwardly than its offsuit twin. That’s why 76s is a profitable open where 76o is a fold from the same seat — identical raw equity, very different realization.
+Suitedness and connectedness do the same thing: a suited, connected hand makes flushes and straights, gives you draws to continue with, and folds less awkwardly than its offsuit twin. That’s why 76s is a profitable open where 76o is a fold from the same seat — only about 3 points apart in raw equity, very different realization.
 
 This is the hidden variable behind range widths: in-position ranges and suited hands are wider precisely because they over-realize. When you compare two hands, ask not just "what’s my equity?" but "how much of it will I actually get?"`,
         takeaways: [
@@ -1634,7 +1640,7 @@ This is the hidden variable behind range widths: in-position ranges and suited h
             {
               label: '76o — offsuit realizes just as well',
               verdict: 'bad',
-              because: 'Offsuit disconnected-ish hands realize less: fewer draws, more dominated situations, more awkward folds.',
+              because: 'Offsuit hands realize less: fewer draws, so more awkward folds.',
             },
           ],
           moral: 'Position and suitedness raise equity realization — that’s why suited and in-position ranges are wider.',
@@ -1646,7 +1652,7 @@ This is the hidden variable behind range widths: in-position ranges and suited h
         minutes: 8,
         body: `There are two different edges on a board and they don’t always travel together. Range advantage means your whole range has more equity here — more decent hands overall. Nut advantage means you hold the very top of the range — the nuts and near-nuts — more often than villain.
 
-They can point in opposite directions. On A-K-4 the preflop raiser has both. But on a low, connected board the wide caller can hold the nut advantage (sets, straights, two pair) while the raiser has neither — their overcards missed.
+They can point in opposite directions. On A-K-4 the preflop raiser has both. But on a low, connected board the wide caller can hold the nut advantage (sets, straights, two pair) while the raiser’s overall edge shrinks to nothing — many of their overcards missed.
 
 Why it matters: nut advantage is what licenses big and overbet sizing, because you can credibly rep the top hands and your bluffs have somewhere to hide. Range advantage licenses frequent, small betting. Before you pick a size, ask which of the two edges you actually hold.`,
         takeaways: [
@@ -1661,13 +1667,13 @@ Why it matters: nut advantage is what licenses big and overbet sizing, because y
           villainPos: 'BTN',
           board: ['9h', '8s', '7d'],
           pot: 55,
-          history: ['You defend the BB, flop 9♥ 8♠ 7♦ — your range holds far more straights and sets'],
-          question: 'You hold the nut advantage on 9-8-7. What does that license?',
+          history: ['You defend the BB, flop 9♥ 8♠ 7♦ — your range holds a few more straights than the button’s'],
+          question: 'You hold a small nut advantage on 9-8-7. What does that license?',
           options: [
             {
               label: 'Lead/raise with big, polar sizing',
               verdict: 'best',
-              because: 'Your range holds the straights, sets, and two-pair combos the button’s overcard-heavy range mostly can’t — nut advantage lets you use big sizes and overbets and credibly rep the top.',
+              because: 'The button’s usual edge is gone: about 50% each here, against roughly 55% for them on A-K-4. You hold as many sets and two pairs and a few more straights, so you can use big sizes and credibly rep the top.',
             },
             {
               label: 'Play passively — just check and call',
@@ -1743,7 +1749,7 @@ The other side of the exploit is discipline: when a nit shows aggression, believ
             {
               label: 'Check (give up)',
               verdict: 'bad',
-              because: 'Checking back Q-high against an over-folder passes up free money — the exact profit their leak hands you.',
+              because: 'Checking back 6-high against an over-folder passes up free money — the exact profit their leak hands you.',
             },
             {
               label: 'Only bet if you have a made hand',
@@ -1760,7 +1766,7 @@ The other side of the exploit is discipline: when a nit shows aggression, believ
         minutes: 7,
         body: `A calling station is a nit turned inside out: they call far too much and fold far too little. So you flip your strategy — never bluff, and value bet relentlessly.
 
-Widen your value range until it hurts. Hands you’d normally check for showdown — second pair, weak top pair — become bets, because a station calls with worse often enough to make them profitable. And size up: they’re paying regardless, so charge them.
+Widen your value range until it hurts. Hands you’d normally check for showdown — second pair, weak top pair — become bets, because a station calls with worse often enough to make them profitable. And size up with your strong hands: they call far too often, so charge them.
 
 The one thing you must not do is bluff. Fold equity against a station is roughly zero, so every bluff just lights money on fire. Check your air, bet your value, and let them pay you off.`,
         takeaways: [
@@ -1792,7 +1798,7 @@ The one thing you must not do is bluff. Fold equity against a station is roughly
             {
               label: 'Overbet as a bluff-rep',
               verdict: 'bad',
-              because: 'There’s no bluffing a station, and over-sizing here just folds out the worse hands you want to value bet.',
+              because: 'There’s no bluffing a station. Betting for value is right, but with only second pair a normal size is enough — save the huge bets for your strong hands.',
             },
           ],
           moral: 'Against a station, value bet thin and never bluff — they exist to pay you off.',
@@ -2001,17 +2007,17 @@ The through-line is that a hand you’d comfortably open-raise-fold with 100bb i
         spot: {
           scenario: 'Tournament · 12 big blinds, folded to you, first-in.',
           heroPos: 'CO',
-          heroCards: ['Ac', '7d'],
+          heroCards: ['Ac', '9d'],
           villainPos: 'Blinds',
           board: [],
           pot: 15,
-          history: ['MTT, 12bb effective, folded to you in the cutoff with A7o'],
+          history: ['MTT, 12bb effective, folded to you in the cutoff with A9o'],
           question: 'At 12bb, how do you play a hand you’d open-raise-fold in a cash game?',
           options: [
             {
               label: 'Jam or fold',
               verdict: 'best',
-              because: 'At 12bb an open-raise commits a huge chunk of your stack anyway. Jamming applies maximum fold equity and avoids getting played back off your equity — A7o is a clear shove here.',
+              because: 'At 12bb an open-raise commits a huge chunk of your stack anyway. Jamming applies maximum fold equity and avoids getting played back off your equity — A9o is a profitable shove here.',
             },
             {
               label: 'Min-raise, then fold to a shove',
@@ -2031,7 +2037,7 @@ The through-line is that a hand you’d comfortably open-raise-fold with 100bb i
         id: 'icm-basics',
         title: 'ICM basics: chips ≠ money',
         minutes: 8,
-        body: `The Independent Chip Model translates your chip stack into real-money equity, and the key insight is that the relationship isn’t linear. Because payouts are top-weighted and you can only win the chips others actually have, doubling your stack does *not* double your money.
+        body: `The Independent Chip Model translates your chip stack into real-money equity, and the key insight is that the relationship isn’t linear. Because the prize money is spread over several places, and even all the chips win only first prize, doubling your stack does *not* double your money.
 
 The consequence: losing chips costs you more dollars than winning the same number of chips earns you. Risk is penalised. That’s why, in all-in spots, you play tighter than pure chip EV suggests — a call that’s marginally +chip-EV can be clearly −$-EV once the payout structure is priced in.
 
@@ -2173,12 +2179,12 @@ Shot-taking is fine when it's planned: a defined number of buy-ins at the higher
         spot: {
           scenario: 'Cash game · your roll is down to 18 buy-ins after a rough week, and now this.',
           heroPos: 'BTN',
-          heroCards: ['Ac', 'Kd'],
-          villainPos: 'CO',
+          heroCards: ['Kc', 'Kd'],
+          villainPos: 'BB',
           board: [],
-          pot: 320,
-          toCall: 900,
-          history: ['Your bankroll: 18 buy-ins (guideline: 20-30) after a downswing', 'You open, CO 3-bets, you 4-bet, CO jams 100bb', 'AKs-and-QQ+ territory — a standard call'],
+          pot: 1225,
+          toCall: 780,
+          history: ['Your bankroll: 18 buy-ins (guideline: 20-30) after a downswing', 'You open to 25, BB 3-bets to 100, you 4-bet to 220, BB jams 1000', 'You need 39%, and KK has about 53% even against only QQ+ and AKs — a standard call'],
           question: 'A standard +EV call for a full buy-in — but the roll is thin. What do you do?',
           options: [
             {

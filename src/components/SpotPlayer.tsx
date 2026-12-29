@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { parseCard } from '../engine/cards';
-import { Spot } from '../data/lessons';
+import { potWithBet, Spot } from '../data/lessons';
 import { CardRow } from './Card';
 
 // Renders an "illustrated hand": a scripted spot with a mini table, one key
@@ -30,7 +30,7 @@ export function SpotPlayer({ spot, onAnswered }: { spot: Spot; onAnswered?: () =
         <div className="spot-board">
           <CardRow cards={board.length ? board : [null, null, null]} small dealt />
           <span className="spot-pot">
-            Pot {spot.pot}
+            Pot {potWithBet(spot)}
             {spot.toCall ? ` · to call ${spot.toCall}` : ''}
           </span>
         </div>
