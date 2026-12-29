@@ -58,8 +58,8 @@ src/
     pushfold.ts      · heads-up Nash push/fold table by stack depth (BB)
   drills/
     types.ts         · seedable, auto-graded drill generators (8 types, 4 categories)
-    daily.ts         · Daily Puzzle: deterministic drill-of-the-day from the calendar
-                       date, guess judging, streak math, emoji share grid
+    daily.ts         · the day's number, streak math, the share text and the "Save to Mindclub" link.
+                       mindclub.in's parser.js reads that share text: change both together
   lib/
     pages.ts         · the menu (Play, Learn, Solver, Stats), each page's #address
     profiles.ts      · players on this device; a first visit gets a guest, so there is no name form.

@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { BOTS, botById } from '../bots/personalities';
 import { bandText, coachReport, lineTitle } from '../coach/leaks';
 import { allLessons } from '../data/lessons';
-import { DailyStreak, EMPTY_STREAK, dailyNumber, nextStreak, shareText } from '../drills/daily';
+import { DailyStreak, EMPTY_STREAK, dailyNumber, mindclubUrl, nextStreak, shareText } from '../drills/daily';
 import { DailySpot, actualActionLabel, briefingLines, pickDaily, storySoFar } from '../lib/dailyHand';
 import { DailyChoice, fetchDailyVotes, recordDailyVote } from '../lib/dailyVotes';
 import { loadHands } from '../lib/handHistory';
@@ -125,16 +125,17 @@ function DailyHand({ day, spot }: { day: number; spot: DailySpot }) {
   const share = (n: number) => Math.round((100 * n) / voteTotal);
   const running = streak.lastSolvedDay >= day - 1 ? streak.current : 0; // a missed day ends it
 
+  const siteUrl = (window.location.origin + import.meta.env.BASE_URL).replace(/\/$/, '');
+  const myShare = shareText(day, matched, voteTotal > 0 && choice ? share(votes![choice] ?? 0) : null, siteUrl);
+
   const copyShare = async () => {
-    const url = (window.location.origin + import.meta.env.BASE_URL).replace(/\/$/, '');
-    const text = shareText(day, matched, voteTotal > 0 ? share(votes![choice!] ?? 0) : null, url);
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(myShare);
       setCopied(true);
       setShareFallback(null);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      setShareFallback(text); // clipboard blocked — show the text to copy manually
+      setShareFallback(myShare); // clipboard blocked — show the text to copy manually
     }
   };
 
@@ -228,6 +229,9 @@ function DailyHand({ day, spot }: { day: number; spot: DailySpot }) {
               <button className="primary" onClick={copyShare}>
                 {copied ? 'Copied' : 'Copy result'}
               </button>
+              <a className="link-btn" href={mindclubUrl(myShare)} target="_blank" rel="noopener">
+                Save to Mindclub
+              </a>
             </div>
             {shareFallback && (
               <textarea className="share-fallback" readOnly value={shareFallback} rows={3} onFocus={(e) => e.target.select()} />

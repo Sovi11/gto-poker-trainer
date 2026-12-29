@@ -382,6 +382,7 @@ button.primary.big { padding: 14px 26px; font-size: 15px; }
 .btn-row button:not(.primary):hover,
 .link-btn:hover { background: var(--panel-2); }
 .link-btn.danger { color: var(--red); }
+a.link-btn { text-decoration: none; }
 .text-btn {
   padding: 4px 0;
   border: none;

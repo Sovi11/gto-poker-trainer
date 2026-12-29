@@ -7,9 +7,10 @@
 const EPOCH = { y: 2026, m: 6, d: 1 }; // month is 0-indexed
 
 export function dailyNumber(now: Date = new Date()): number {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const epoch = new Date(EPOCH.y, EPOCH.m, EPOCH.d);
-  return Math.max(1, Math.floor((today.getTime() - epoch.getTime()) / 86_400_000) + 1);
+  // Calendar dates, counted in UTC: between two local midnights a clock change adds or drops an hour, which
+  // put players south of the equator a day behind all summer.
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.max(1, (today - Date.UTC(EPOCH.y, EPOCH.m, EPOCH.d)) / 86_400_000 + 1);
 }
 
 // --- Streak ------------------------------------------------------------------
@@ -38,4 +39,12 @@ export function shareText(day: number, matched: boolean, agreePct: number | null
   const agree = agreePct !== null ? ` (${agreePct}% agreed with me)` : '';
   return `♠ Fold Call Jam №${day} ${verdict}${agree}
 ${url}`;
+}
+
+/**
+ * Opens Mindclub (mindclub.in, where people compare daily puzzles with friends) with this result filled in.
+ * It reads the share text above: parser.js there must match its "Fold Call Jam №… ✅/❌".
+ */
+export function mindclubUrl(share: string): string {
+  return `https://mindclub.in/#log=${encodeURIComponent(share)}`;
 }

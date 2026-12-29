@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dailyNumber, nextStreak, shareText, EMPTY_STREAK } from './daily';
+import { dailyNumber, mindclubUrl, nextStreak, shareText, EMPTY_STREAK } from './daily';
 
 describe('dailyNumber', () => {
   it('epoch day is #1 and consecutive days increment by 1', () => {
@@ -10,6 +10,21 @@ describe('dailyNumber', () => {
 
   it('never goes below 1 (pre-epoch clock skew)', () => {
     expect(dailyNumber(new Date(2020, 0, 1))).toBe(1);
+  });
+
+  it('is the same number on the same date everywhere, whatever the clocks do', () => {
+    const { env } = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process;
+    const home = env.TZ;
+    try {
+      for (const tz of ['Australia/Sydney', 'America/Santiago', 'Asia/Kolkata', 'America/New_York']) {
+        env.TZ = tz;
+        expect(dailyNumber(new Date(2026, 11, 29, 0, 5)), tz).toBe(182);
+        expect(dailyNumber(new Date(2026, 11, 29, 23, 55)), tz).toBe(182);
+      }
+    } finally {
+      if (home === undefined) delete env.TZ;
+      else env.TZ = home;
+    }
   });
 
   it('is constant across one calendar day regardless of time', () => {
@@ -47,5 +62,14 @@ describe('shareText', () => {
     const t = shareText(3, false, null, 'https://x.test');
     expect(t).toContain('❌ went my own way');
     expect(t).not.toContain('%');
+  });
+
+  it('travels whole in the Mindclub link', () => {
+    const t = shareText(182, true, 62, 'https://foldcalljam.com');
+    const link = new URL(mindclubUrl(t));
+    expect(link.origin).toBe('https://mindclub.in');
+    expect(decodeURIComponent(link.hash.slice('#log='.length))).toBe(t);
+    // The pattern Mindclub's parser.js looks for.
+    expect(t).toMatch(/Fold Call Jam №\s*(\d+)\s*(✅|❌)/u);
   });
 });
