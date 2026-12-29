@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import library from '../data/handLibrary.json';
-import { ActStep, Hand, SEAT_LETTERS, candidateSeats, choicesAt, decisionPoints, matches, priceAt, replayState } from './handReplay';
+import { ActStep, Hand, SEAT_LETTERS, candidateSeats, choicesAt, decisionPoints, matches, moneyText, priceAt, replayState } from './handReplay';
 
 const HANDS = library as unknown as Hand[];
 const dwan = HANDS.find((h) => h.id.includes('dwan-ivey'))!;
@@ -172,6 +172,14 @@ describe('priceAt', () => {
         if (s.t === 'act' && (s.a === 'check' || s.a === 'bet')) expect(priceAt(h, i)).toBeNull();
       });
     }
+  });
+});
+
+describe('moneyText', () => {
+  it('writes whole amounts plainly and cents in full', () => {
+    const usd = { symbol: '$', currency: 'USD' };
+    expect(moneyText(usd, 1041)).toBe('$1,041');
+    expect(moneyText(usd, 291.2)).toBe('$291.20');
   });
 });
 

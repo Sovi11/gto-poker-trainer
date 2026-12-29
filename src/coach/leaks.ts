@@ -358,6 +358,16 @@ export function coachReport(hands: HandRecord[]): CoachReport {
   };
 }
 
+export function lineTitle(line: StatLine): string {
+  return line.vs ? `${line.def.label} vs ${botById(line.vs).name}` : `${line.def.label} (all tables)`;
+}
+
+/** A target band in words: "under 5%", "20–30%", "over 60%". */
+export function bandText([lo, hi]: [number, number]): string {
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  return lo === 0 ? `under ${pct(hi)}` : hi === 1 ? `over ${pct(lo)}` : `${Math.round(lo * 100)}–${pct(hi)}`;
+}
+
 /** Fill `{name}` in a stat's advice. */
 export function adviceFor(line: StatLine): { text: string; why?: string } {
   const name = line.vs ? botById(line.vs).name : 'the table';

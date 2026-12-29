@@ -15,7 +15,7 @@ const tone = (n: number) => (n > 0 ? 'pos' : n < 0 ? 'neg' : 'muted');
 const nameOf = (id: string) => botById(id).name;
 const seatName = (h: HandRecord, seat: number) => (h.seats?.[seat] ? nameOf(h.seats[seat]!) : 'You');
 
-/** Under the table: this hand's log, every hand this session, the ledger and everyone's results chart. */
+/** Beside the table, or under it on a narrow screen: this hand's log, every hand this session, the ledger and everyone's results chart. */
 export function TableRecords({ hand, session, hands, vpips }: { hand: HoldemHand; session: TableSession; hands: HandRecord[]; vpips: Record<string, Vpip> }) {
   const [tab, setTab] = useState<Tab>('now');
   return (
@@ -24,7 +24,7 @@ export function TableRecords({ hand, session, hands, vpips }: { hand: HoldemHand
         {(
           [
             ['now', 'This hand'],
-            ['hands', `Hand log (${hands.length})`],
+            ['hands', `Hands (${hands.length})`],
             ['ledger', 'Ledger'],
             ['chart', 'Chart'],
           ] as [Tab, string][]
@@ -142,7 +142,7 @@ function Ledger({ session, vpips }: { session: TableSession; vpips: Record<strin
             <tr>
               <th>Player</th>
               <th>Buy-ins</th>
-              <th>Bought in</th>
+              <th className="in-total">Bought in</th>
               <th>Stack</th>
               <th>Net</th>
               <th className="in-bb">In BB</th>
@@ -158,7 +158,7 @@ function Ledger({ session, vpips }: { session: TableSession; vpips: Record<strin
                     {i > 0 && <span className="bot-avatar">{botById(r.id).avatar}</span>} {r.name}
                   </td>
                   <td>{r.buyIns}</td>
-                  <td>{chips(r.boughtIn)}</td>
+                  <td className="in-total">{chips(r.boughtIn)}</td>
                   <td>{chips(r.stack)}</td>
                   <td className={tone(netOf(r))}>{signed(netOf(r))}</td>
                   <td className={`in-bb ${tone(netOf(r))}`}>{inBlinds(netOf(r), session.bigBlind)}</td>

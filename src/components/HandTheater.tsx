@@ -1,20 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { parseCard } from '../engine/cards';
 import {
   ActStep,
   Choice,
   Hand,
-  choicesAt,
   decisionPoints,
   matches,
+  moneyText,
   replayState,
-  showdownWinners,
 } from '../lib/handReplay';
 import { HandPlayStats, recordHandPlay } from '../lib/handPlays';
-import { CardRow } from './Card';
-import { FeltTable } from './FeltTable';
-
-const SEAT_LETTERS = 'ABCDEF';
+import { FeltTable, MoveButtons, RevealTable } from './FeltTable';
 
 interface Guess {
   step: number;
@@ -87,18 +82,16 @@ export function HandTheater({
   // While the hand is live the pot shows everything wagered; once it is over,
   // any uncalled bet has gone back, so show what was really contested.
   const potNow = done ? state.effectivePot : state.pot;
-  const sym = hand.symbol ?? (hand.currency === 'USD' ? '$' : '');
-  const money = (x: number) => `${sym}${x.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  const money = (x: number) => moneyText(hand, x);
   const right = guesses.filter((g) => g.right).length;
 
   const showCards = (i: number) => i === seat || reveal || state.shown[i];
-  const winners = reveal ? showdownWinners(hand) : [];
 
   return (
     <div className="theater">
       <div className="theater-bar">
         <button className="link-btn" onClick={onExit}>
-          ← back to hands
+          Back to all hands
         </button>
         <span className="muted small">
           {state.street} · pot {money(potNow)}
@@ -112,20 +105,11 @@ export function HandTheater({
         state={state}
         pot={potNow}
         showCards={showCards}
-        showRealNames={reveal}
+        showRealNames={reveal && !hand.anon}
       />
 
       {pendingDecision !== null && (
-        <div className="theater-ask">
-          <strong>Your move.</strong>
-          <div className="theater-choices">
-            {choicesAt(hand, pendingDecision).map((c) => (
-              <button key={c.a} className="theater-choice" onClick={() => answer(c)}>
-                {c.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <MoveButtons hand={hand} step={pendingDecision} onPick={answer} />
       )}
 
       {lastVerdict && (
@@ -158,26 +142,7 @@ export function HandTheater({
             blinds {hand.blinds.filter(Boolean).map(money).join(' / ')} · final pot {money(hand.pot)} (
             {hand.potBB} bb)
           </p>
-          <table className="reveal-table">
-            <tbody>
-              {hand.players.map((name, i) => (
-                <tr key={i} className={i === seat ? 'you' : ''}>
-                  <td>{i === seat ? 'You' : `Seat ${SEAT_LETTERS[i] ?? i + 1}`}</td>
-                  <td>{hand.anon ? <span className="muted small">name not in the data</span> : name}</td>
-                  <td>
-                    {hand.hole[i] ? (
-                      <CardRow cards={hand.hole[i]!.map(parseCard)} small />
-                    ) : (
-                      <span className="muted small">never shown</span>
-                    )}
-                  </td>
-                  <td className={winners.includes(i) ? 'won' : 'muted small'}>
-                    {state.folded[i] ? 'folded' : winners.includes(i) ? 'won the pot' : 'to showdown'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <RevealTable hand={hand} seat={seat} state={state} />
           {guesses.length > 0 && (
             <p className="reveal-score">
               You matched <strong>{right}</strong> of {guesses.length} decisions.
@@ -198,7 +163,7 @@ export function HandTheater({
             </a>
           </p>
           <button className="primary" onClick={onExit}>
-            Next hand →
+            Pick another hand
           </button>
         </div>
       )}

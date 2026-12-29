@@ -115,6 +115,9 @@ export const BOTS: BotProfile[] = [
 /** Everyone you can sit against: the personalities, then the ALLIN arena builds (heads-up only, own engine). */
 export const ALL_OPPONENTS: BotProfile[] = [...BOTS, ...ALLIN_PROFILES];
 
+/** "Sharon the Shark" is "Sharon" where space is tight. */
+export const shortName = (name: string) => name.replace(/ (the .+|Station)$/, '');
+
 export function botById(id: string): BotProfile {
   return ALL_OPPONENTS.find((b) => b.id === id) ?? BOTS[3];
 }

@@ -1,4 +1,4 @@
-import { BOTS, BotProfile } from '../bots/personalities';
+import { BOTS, BotProfile, shortName } from '../bots/personalities';
 
 const STAT_LABELS: { key: keyof BotProfile; label: string }[] = [
   { key: 'tightness', label: 'Tightness' },
@@ -12,11 +12,11 @@ const STAT_LABELS: { key: keyof BotProfile; label: string }[] = [
 export function BotsView({ onPlay }: { onPlay?: (botId: string) => void }) {
   return (
     <div className="view">
-      <div className="panel">
-        <h2>The Bots</h2>
+      <div className="page-head">
+        <h2>Opponents</h2>
         <p className="muted">
-          Six opponents, each with a distinct personality and an exploitable leak. Study the archetype, then grind them
-          in the Play tab until the adjustment is automatic.
+          Six opponents, each with a distinct personality and an exploitable leak. Study the archetype, then play them
+          until the adjustment is automatic.
         </p>
       </div>
       <div className="bot-grid">
@@ -42,7 +42,7 @@ export function BotsView({ onPlay }: { onPlay?: (botId: string) => void }) {
             </div>
             {onPlay && (
               <button className="primary" onClick={() => onPlay(bot.id)}>
-                Play heads-up vs {bot.name.split(' ')[0]}
+                Play heads-up vs {shortName(bot.name)}
               </button>
             )}
           </div>

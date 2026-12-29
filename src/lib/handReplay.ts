@@ -88,6 +88,16 @@ function cents(x: number): number {
   return Math.round(x * 100) / 100;
 }
 
+// Shared, because toLocaleString builds a formatter per call: picking the day's
+// hand labels every action in the library, and that froze the first screen.
+const WHOLE = new Intl.NumberFormat('en-US');
+const CENTS = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** An amount in the hand's own money, e.g. "$12.50" or "300". */
+export function moneyText(hand: Pick<Hand, 'symbol' | 'currency'>, n: number): string {
+  return `${moneySymbol(hand)}${(Number.isInteger(n) ? WHOLE : CENTS).format(n)}`;
+}
+
 /** The money prefix for a hand: its recorded symbol, else $ for USD games. */
 export function moneySymbol(hand: Pick<Hand, 'symbol' | 'currency'>): string {
   return hand.symbol ?? (hand.currency === 'USD' ? '$' : '');
@@ -95,7 +105,7 @@ export function moneySymbol(hand: Pick<Hand, 'symbol' | 'currency'>): string {
 
 /** What an action says on the seat: "call $40", "raise to $120". */
 export function actionLabel(step: ActStep, hand: Hand): string {
-  const money = (n: number) => `${moneySymbol(hand)}${n.toLocaleString()}`;
+  const money = (n: number) => moneyText(hand, n);
   switch (step.a) {
     case 'fold':
       return 'fold';
@@ -230,7 +240,7 @@ export function choicesAt(hand: Hand, stepIndex: number): Choice[] {
       before.stacks[step.p] > price.cost && before.stacks.some((s, i) => i !== step.p && s > 0 && !before.folded[i]);
     return [
       { a: 'fold', label: 'Fold' },
-      { a: 'call', label: `Call ${moneySymbol(hand)}${price.cost.toLocaleString()}`, amount: price.cost },
+      { a: 'call', label: `Call ${moneyText(hand, price.cost)}`, amount: price.cost },
       ...(canRaise ? [{ a: 'raise', label: 'Raise' } as const] : []),
     ];
   }

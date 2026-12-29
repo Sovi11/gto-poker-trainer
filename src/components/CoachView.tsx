@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
-import { ALL_OPPONENTS, botById } from '../bots/personalities';
-import { isAllinId } from '../allin/versions';
+import { ALL_OPPONENTS, botById, shortName } from '../bots/personalities';
 import { cardToString } from '../engine/cards';
 import { HandRecord, loadHands, setCoachNotes } from '../lib/handHistory';
-import { adviceFor, coachReport, LEAK_SPOTS, MIN_SPOTS, StatLine } from '../coach/leaks';
+import { adviceFor, bandText, coachReport, LEAK_SPOTS, lineTitle, MIN_SPOTS, StatLine } from '../coach/leaks';
 import { CoachNote, handNotes, NOTES_VERSION, rankNotes, savedNotes } from '../coach/notes';
 import { STYLE_INFO, styleOf } from '../coach/styles';
 import { CardRow } from './Card';
@@ -11,8 +10,6 @@ import { CardRow } from './Card';
 type Tab = 'leaks' | 'opponents' | 'hands';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
-const band = (b: [number, number]) =>
-  b[0] === 0 ? `under ${pct(b[1])}` : b[1] === 1 ? `over ${pct(b[0])}` : `${Math.round(b[0] * 100)}–${pct(b[1])}`;
 
 export function CoachView({ onPlay }: { onPlay: () => void }) {
   const [tab, setTab] = useState<Tab>('leaks');
@@ -44,8 +41,8 @@ export function CoachView({ onPlay }: { onPlay: () => void }) {
 
   return (
     <div className="view">
-      <div className="panel">
-        <h2>Your coach</h2>
+      <div className="page-head">
+        <h2>Coach</h2>
         <p className="muted">
           {report.analysed} hands analysed. A leak is only confirmed once the sample is big enough to be sure; until
           then it is listed as worth watching.
@@ -88,10 +85,6 @@ export function CoachView({ onPlay }: { onPlay: () => void }) {
   );
 }
 
-function lineTitle(line: StatLine): string {
-  return line.vs ? `${line.def.label} vs ${botById(line.vs).name}` : `${line.def.label} (all tables)`;
-}
-
 function LeakCard({ line, onReview, tone }: { line: StatLine; onReview: (l: StatLine) => void; tone: 'leak' | 'watch' }) {
   const bot = line.vs ? botById(line.vs) : null;
   const advice = adviceFor(line);
@@ -118,7 +111,7 @@ function LeakCard({ line, onReview, tone }: { line: StatLine; onReview: (l: Stat
         </div>
         <div>
           <span className="muted small">Target</span>
-          <strong>{band(line.band)}</strong>
+          <strong>{bandText(line.band)}</strong>
         </div>
         <div>
           <span className="muted small">Sample</span>
@@ -188,7 +181,7 @@ function Opponents({ report, onReview }: { report: ReturnType<typeof coachReport
         </button>
         {ids.map((id) => (
           <button key={id} className={`opp-pill ${pick === id ? 'on' : ''}`} onClick={() => setPick(id)}>
-            {botById(id).avatar} {isAllinId(id) ? botById(id).name : botById(id).name.split(' ')[0]}
+            {botById(id).avatar} {shortName(botById(id).name)}
           </button>
         ))}
       </div>
@@ -218,7 +211,7 @@ function Opponents({ report, onReview }: { report: ReturnType<typeof coachReport
                 {l.def.why?.[l.style] && <div className="muted small coach-why">{adviceFor(l).why}</div>}
               </td>
               <td className={l.status === 'leak' ? 'neg' : ''}>{l.n ? pct(l.rate) : '—'}</td>
-              <td className="muted">{band(l.band)}</td>
+              <td className="muted">{bandText(l.band)}</td>
               <td>{l.n}</td>
               <td>
                 {l.status === 'few' ? (

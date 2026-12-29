@@ -18,7 +18,7 @@ export function SpotPlayer({ spot, onAnswered }: { spot: Spot; onAnswered?: () =
   return (
     <div className="spot">
       <div className="spot-head">
-        <span className="spot-badge">♠ Play the spot</span>
+        <span className="spot-badge">Play the spot</span>
         <span className="muted">{spot.scenario}</span>
       </div>
 

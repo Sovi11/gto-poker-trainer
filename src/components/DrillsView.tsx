@@ -92,13 +92,13 @@ export function DrillsView() {
 
   return (
     <div className="view">
-      <div className="panel">
+      <div className="page-head">
         <div className="drill-head">
           <div>
-            <h2>Practice Drills</h2>
+            <h2>Drills</h2>
             <p className="muted">
-              Endless, auto-graded problems on the math and ranges from the Learn tab. Type a number (or pick an option),
-              hit Check, read the explanation, repeat.
+              Endless, auto-graded problems on the math and ranges from the lessons. Answer, check, read the
+              explanation, repeat.
             </p>
           </div>
           <div className="drill-score">

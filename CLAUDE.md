@@ -11,12 +11,17 @@ Guidance for Claude Code (and humans) working in this repo.
 2. **Solver** — a hand-vs-hand equity calculator, preflop range charts, and Nash push/fold tables.
 3. **Play** — a Texas Hold'em table where you sit against bots that each have a distinct, exploitable personality.
 
-It's a study tool. Everything runs client-side; there is no backend, no auth, no network calls.
+It's a study tool. Everything runs in the browser. Signing in is optional: with a Supabase project in the
+build's env (`.env.example`) players can sync their own progress, and the day's votes are counted; without
+one, as in local dev, there is no sign-in and no network call.
 
 ## Tech stack
 
 - **Vite** + **React 18** + **TypeScript** (strict mode).
-- No UI framework — hand-rolled CSS in `src/styles.css` (dark "poker felt" theme).
+- No UI framework — hand-written CSS in `src/styles.css`. Near-black, with one color per move everywhere:
+  fold grey, check/call green, bet/raise orange. Colors are variables at the top; the deep green and orange
+  carry white text at 4.5:1, the `-bright` ones are for text. The felt and seats are the same in both themes.
+  New players start dark (`ui.look`).
 - No state library — local component state + a couple of `useRef`s for the game loop.
 
 ## Commands
@@ -56,6 +61,15 @@ src/
     daily.ts         · Daily Puzzle: deterministic drill-of-the-day from the calendar
                        date, guess judging, streak math, emoji share grid
   lib/
+    pages.ts         · the menu (Play, Learn, Solver, Stats), each page's #address
+    profiles.ts      · players on this device; a first visit gets a guest, so there is no name form.
+                       useProfileState never writes on mount: an empty value must not look newer than
+                       the account's
+    account.ts       · which local player a sign-in belongs to: a guest adopts the account, a player with
+                       a different account is never merged
+    sync.ts          · last write wins per key; a value never written here (time 0) never beats the account
+    handReplay.ts    · recorded hands: the state at each step, the price of a call, the choices you get
+    dailyHand.ts     · today's hand, its story so far and the verdict
     storage.ts       · versioned, corruption-proof localStorage helpers
     usePersistentState.ts · useState that survives reloads (JSON-serializable values)
     ledger.ts        · buy-ins, rebuys and net per player, one session per sit-down (play.sessions)
@@ -108,13 +122,18 @@ src/
   data/
     lessons.ts       · the course content (modules → lessons)
   components/        ← all React
-    App.tsx          · top-level tabs (Learn / Solver / Bots / Play)
+    App.tsx          · header, menu (at the bottom on phones) and which page shows
+    TodayView.tsx    · first screen: the hand of the day, then play / next lesson / biggest leak
+    AccountView.tsx  · name, players on this device, sign-in, theme, install
+    FeltTable.tsx    · the table for recorded hands (Today, Real hands), up to 10 seats, and the
+                       fold / call / raise buttons
+    StudyView.tsx, HandTheater.tsx · Real hands: the library, and playing one through
     SolverView.tsx   · equity tool + charts + push/fold
     PlayView.tsx     · table setup + live table + result line + one-line coach note
     BetControls.tsx  · your buttons for one decision: sizes, typed amount, keys (F/C/R/1-5), odds
-    TableRecords.tsx · under the table: this hand, the session's hand log, the ledger, the chart
+    TableRecords.tsx · beside the table (under it below 1200px): this hand, the session's hand log, the ledger, the chart
     ResultsChart.tsx · running results for you and every bot, one line each
-    CoachView.tsx    · Coach tab: leaks, per-opponent table, hand review with notes
+    CoachView.tsx    · Stats → Coach: leaks, per-opponent table, hand review with notes
     LearnView.tsx    · course reader with progress tracking
     BotsView.tsx     · bot roster with stat bars
     Card.tsx, RangeGrid.tsx  · shared visual primitives

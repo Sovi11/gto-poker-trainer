@@ -22,8 +22,8 @@ export default defineConfig(({ command, isPreview }) => ({
         short_name: 'Fold Call Jam',
         description:
           'Learn GTO poker properly: a daily puzzle, 50 lessons with playable hands, graded drills, a real CFR solver, and bots with exploitable personalities.',
-        theme_color: '#0d1210',
-        background_color: '#0d1210',
+        theme_color: '#0b0e0d',
+        background_color: '#0b0e0d',
         display: 'standalone',
         orientation: 'portrait',
         categories: ['education', 'games'],

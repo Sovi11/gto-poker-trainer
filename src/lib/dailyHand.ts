@@ -7,6 +7,7 @@ import {
   actionLabel,
   candidateSeats,
   decisionPoints,
+  moneyText,
   replayState,
 } from './handReplay';
 
@@ -86,8 +87,7 @@ export function pickDaily(n: number, hands: Hand[]): DailySpot | null {
  */
 export function briefingLines(spot: DailySpot): string[] {
   const { hand, seat } = spot;
-  const sym = hand.symbol ?? (hand.currency === 'USD' ? '$' : '');
-  const money = (x: number) => `${sym}${x.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  const money = (x: number) => moneyText(hand, x);
   const lines: string[] = [];
 
   const where = hand.event || hand.venue || 'A recorded game';
@@ -132,8 +132,7 @@ export function storySoFar({ hand, seat, step }: DailySpot): StreetStory[] {
 export function actualActionLabel(spot: DailySpot): string {
   const { hand, step } = spot;
   const act = hand.steps[step] as ActStep;
-  const sym = hand.symbol ?? (hand.currency === 'USD' ? '$' : '');
-  const money = (x: number) => `${sym}${x.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  const money = (x: number) => moneyText(hand, x);
   switch (act.a) {
     case 'fold':
       return 'folded';

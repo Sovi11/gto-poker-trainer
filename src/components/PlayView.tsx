@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { HoldemHand, HandConfig, joinNames } from '../game/holdem';
-import { BOTS, botById } from '../bots/personalities';
+import { BOTS, botById, shortName } from '../bots/personalities';
 import { CardRow } from './Card';
 import { BetControls, TableAction } from './BetControls';
 import { TableRecords } from './TableRecords';
@@ -35,7 +35,7 @@ export function PlayView({ initialBotId }: { initialBotId?: string | null }) {
     initialBotId ? [initialBotId] : ['gto', 'station'],
   );
   const [saved, setSaved] = useState(loadTable);
-  // Back from another tab or a refresh, you are still at the table. A table you
+  // Back from another page or a refresh, you are still at the table. A table you
   // paused waits for you to press Resume.
   const [seated, setSeated] = useState<{ resume: SavedTable | null } | null>(() =>
     saved && !saved.paused && !initialBotId ? { resume: saved } : null,
@@ -92,7 +92,7 @@ function TableSetup({
         <h2>{saved ? 'Or start a new table' : 'Set up your table'}</h2>
         <p className="muted">
           Pick 1–5 bots to sit with. Everyone starts with {START_STACK} chips, blinds {SB}/{BB}. Busted players rebuy
-          automatically, and the ledger under the table counts every buy-in.
+          automatically, and the ledger counts every buy-in.
         </p>
         <div className="bot-pick-grid">
           {BOTS.map((b) => (
@@ -368,81 +368,83 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
 
   return (
     <div className="view play-view">
-      <div className="table-bar">
-        <span>
-          Hand #{handNum} · Blinds {SB}/{BB}
-          {allinId && <> · Heads-up vs {botById(allinId).name}</>}
-        </span>
-        <button className="link-btn" onClick={onPause} title="The table is saved after every action, so you can also just refresh or close the tab">
-          Pause and leave
-        </button>
-      </div>
-
-      <div className="table-felt" ref={showTable}>
-        <div className="table-center">
-          <CardRow cards={padBoard(hand.board)} dealt />
-          <div className="pot-chip">Pot {showdown ? hand.results.reduce((sum, r) => sum + r.amount, 0) : hand.pot}</div>
+      <div className="play-main">
+        <div className="table-bar">
+          <span>
+            Hand #{handNum} · Blinds {SB}/{BB}
+            {allinId && <> · Heads-up vs {botById(allinId).name}</>}
+          </span>
+          <button className="link-btn" onClick={onPause} title="The table is saved after every action, so you can also just refresh or close the tab">
+            Pause and leave
+          </button>
         </div>
 
-        {hand.players.map((p, i) => {
-          const isCurrent = hand.toActIndex === i && !hand.finished;
-          const { chips, main, split } = won[i];
-          const reveal = p.isHuman || showdown;
-          const pos = seatPosition(i, hand.players.length);
-          // The badge says the amount too ("CALL 10"), so the chips show only until there is one.
-          const badge = isCurrent || chips > 0 ? null : p.lastAction;
-          return (
-            <div
-              key={p.id}
-              className={`seat seat-abs ${i === 0 ? 'seat-hero' : ''} ${pos.low ? 'seat-low' : ''} ${p.folded ? 'folded' : ''} ${isCurrent ? 'to-act' : ''} ${main ? 'winner' : chips > 0 ? 'side-winner' : ''}`}
-              style={{ '--x': `${pos.x}%`, '--y': `${pos.y}%`, '--phone-x': `${pos.phoneX}%` } as CSSProperties}
-            >
-              <div className="seat-head">
-                <span className="seat-name">
-                  {!p.isHuman && botById(p.bot!.id).avatar} <SeatName name={p.name} />
-                  {hand.buttonIndex === i && <span className="dealer-btn">D</span>}
-                </span>
-                <span className="seat-stack">{p.stack}</span>
-              </div>
-              <SeatStats row={session.rows[i]} vpip={vpips[i === 0 ? HERO : p.id]} />
-              <div className="seat-cards">
-                {p.hole ? (
-                  reveal ? (
-                    <CardRow cards={p.hole} small />
-                  ) : (
-                    <CardRow cards={[null, null]} small />
-                  )
-                ) : null}
-              </div>
-              {showdown && contested && !p.folded && p.hole && (
-                <div className="seat-made">{describeHand(evaluateBest([...p.hole, ...hand.board]))}</div>
-              )}
-              {p.committed > 0 && !showdown && !badge && <div className="seat-bet">{p.committed}</div>}
-              {isCurrent && !p.isHuman && (
-                <div className="seat-thinking" aria-label="thinking">
-                  <span />
-                  <span />
-                  <span />
+        <div className="table-felt" ref={showTable}>
+          <div className="table-center">
+            <div className="pot-chip">Pot {showdown ? hand.results.reduce((sum, r) => sum + r.amount, 0) : hand.pot}</div>
+            <CardRow cards={hand.board} dealt slots={5} />
+          </div>
+
+          {hand.players.map((p, i) => {
+            const isCurrent = hand.toActIndex === i && !hand.finished;
+            const { chips, main, split } = won[i];
+            const reveal = p.isHuman || showdown;
+            const pos = seatPosition(i, hand.players.length);
+            // The badge says the amount too ("CALL 10"), so the chips show only until there is one.
+            const badge = isCurrent || chips > 0 ? null : p.lastAction;
+            return (
+              <div
+                key={p.id}
+                className={`seat seat-abs ${i === 0 ? 'seat-hero' : ''} ${pos.low ? 'seat-low' : ''} ${p.folded ? 'folded' : ''} ${isCurrent ? 'to-act' : ''} ${main ? 'winner' : chips > 0 ? 'side-winner' : ''}`}
+                style={{ '--x': `${pos.x}%`, '--y': `${pos.y}%`, '--phone-x': `${pos.phoneX}%` } as CSSProperties}
+              >
+                <div className="seat-head">
+                  <span className="seat-name">
+                    {!p.isHuman && botById(p.bot!.id).avatar} <span className="seat-label">{shortName(p.name)}</span>
+                    {hand.buttonIndex === i && <span className="dealer-btn">D</span>}
+                  </span>
+                  <span className="seat-stack">{p.stack}</span>
                 </div>
-              )}
-              {badge && <div className={`action-badge ${badge === 'FOLD' ? 'is-fold' : ''}`}>{badge}</div>}
-              {chips > 0 && (
-                <div className={`win-badge ${main ? '' : 'side'}`}>
-                  {main ? (split ? 'Splits' : 'Wins') : 'Side pot'} {chips}
+                <SeatStats row={session.rows[i]} vpip={vpips[i === 0 ? HERO : p.id]} />
+                <div className="seat-cards">
+                  {p.hole ? (
+                    reveal ? (
+                      <CardRow cards={p.hole} small />
+                    ) : (
+                      <CardRow cards={[null, null]} small />
+                    )
+                  ) : null}
                 </div>
-              )}
-            </div>
-          );
-        })}
+                {showdown && contested && !p.folded && p.hole && (
+                  <div className="seat-made">{describeHand(evaluateBest([...p.hole, ...hand.board]))}</div>
+                )}
+                {p.committed > 0 && !showdown && !badge && <div className="seat-bet">{p.committed}</div>}
+                {isCurrent && !p.isHuman && (
+                  <div className="seat-thinking" aria-label="thinking">
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                )}
+                {badge && <div className={`action-badge ${badge === 'FOLD' ? 'is-fold' : /^(BET|RAISE|ALL)/.test(badge) ? 'hot' : ''}`}>{badge.toLowerCase()}</div>}
+                {chips > 0 && (
+                  <div className={`win-badge ${main ? '' : 'side'}`}>
+                    {main ? (split ? 'Splits' : 'Wins') : 'Side pot'} {chips}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <StatsStrip rows={session.rows} vpips={vpips} />
+
+        {hand.isHumanTurn() && <BetControls key={`${handNum}:${hand.actions.length}`} hand={hand} onAct={doAct} />}
+
+        {showdown && <Result hand={hand} net={hand.players[0].stack - heroStartRef.current} onNext={nextHand} />}
+
+        {showdown && notes && <CoachLine notes={notes} />}
       </div>
-
-      <StatsStrip rows={session.rows} vpips={vpips} />
-
-      {hand.isHumanTurn() && <BetControls key={`${handNum}:${hand.actions.length}`} hand={hand} onAct={doAct} />}
-
-      {showdown && <Result hand={hand} net={hand.players[0].stack - heroStartRef.current} onNext={nextHand} />}
-
-      {showdown && notes && <CoachLine notes={notes} />}
 
       <TableRecords hand={hand} session={session} hands={hands} vpips={vpips} />
     </div>
@@ -485,7 +487,7 @@ function StatsStrip({ rows, vpips }: { rows: LedgerRow[]; vpips: Record<string, 
   );
 }
 
-// One or two lines from the coach under the finished hand; the Coach tab has the rest.
+// One or two lines from the coach under the finished hand; the Coach page has the rest.
 function CoachLine({ notes }: { notes: CoachNote[] }) {
   const top = rankNotes(notes).filter((n) => n.level !== 'info').slice(0, 2);
   return (
@@ -551,17 +553,6 @@ function showTable(felt: HTMLElement | null) {
   if (window.matchMedia('(max-width: 700px)').matches) felt?.scrollIntoView({ block: 'start' });
 }
 
-/** "Sharon the Shark" shortens to "Sharon" where seats are narrow. */
-function SeatName({ name }: { name: string }) {
-  const short = name.replace(/ (the .+|Station)$/, '');
-  return (
-    <span className="seat-label">
-      {short}
-      <span className="name-tail">{name.slice(short.length)}</span>
-    </span>
-  );
-}
-
 interface SeatSpot {
   /** Centre of the seat on the wide oval, in %. */
   x: number;
@@ -602,10 +593,4 @@ function seatPosition(index: number, count: number): SeatSpot {
   };
   const arc = arcs[count] ?? arcs[6];
   return arc[Math.min(index - 1, arc.length - 1)];
-}
-
-function padBoard(board: number[]): (number | null)[] {
-  const out: (number | null)[] = [...board];
-  while (out.length < 5) out.push(null);
-  return out;
 }

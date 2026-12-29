@@ -171,7 +171,7 @@ function MathTool() {
       <h2>GTO Math</h2>
       <p className="muted">
         The formulas behind the theory, live. Change the pot and bet and watch MDF, alpha, and the balanced bluff ratio
-        move — these are the same functions the Drills tab grades you on.
+        move — these are the same functions the drills grade you on.
       </p>
 
       <div className="math-inputs">

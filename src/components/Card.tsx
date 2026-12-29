@@ -1,34 +1,29 @@
 import { Card as CardT, rankOf, suitOf, RANKS, SUITS, SUIT_SYMBOLS } from '../engine/cards';
 
 export function PlayingCard({ card, small }: { card: CardT | null; small?: boolean }) {
-  if (card === null || card === undefined) {
-    return (
-      <span className={`card card-back ${small ? 'card-sm' : ''}`} aria-label="face-down card">
-        <span className="card-back-pattern">♠</span>
-      </span>
-    );
-  }
+  const size = small ? 'card-sm' : '';
+  if (card === null) return <span className={`card card-back ${size}`} role="img" aria-label="face-down card" />;
   const r = RANKS[rankOf(card)];
   const s = SUITS[suitOf(card)];
-  const red = s === 'h' || s === 'd';
   return (
-    <span className={`card ${red ? 'card-red' : 'card-black'} ${small ? 'card-sm' : ''}`} aria-label={`${r}${s}`}>
-      <span className="card-corner">
-        <span className="card-rank">{r}</span>
-        <span className="card-corner-suit">{SUIT_SYMBOLS[s]}</span>
-      </span>
-      <span className="card-pip">{SUIT_SYMBOLS[s]}</span>
+    <span className={`card ${s === 'h' || s === 'd' ? 'card-red' : ''} ${size}`} role="img" aria-label={`${r}${s}`}>
+      {r}
+      <i>{SUIT_SYMBOLS[s]}</i>
     </span>
   );
 }
 
-export function CardRow({ cards, small, dealt }: { cards: (CardT | null)[]; small?: boolean; dealt?: boolean }) {
+/** A row of cards. Null is a card face down; `slots` outlines the ones still to come. */
+export function CardRow({ cards, small, dealt, slots = 0 }: { cards: (CardT | null)[]; small?: boolean; dealt?: boolean; slots?: number }) {
   return (
-    <span className={`card-row ${dealt ? 'card-row-dealt' : ''}`}>
+    <span className="card-row">
       {cards.map((c, i) => (
-        <span key={i} className="card-slot" style={dealt ? { animationDelay: `${i * 70}ms` } : undefined}>
+        <span key={i} className={dealt ? 'card-dealt' : ''} style={dealt ? { animationDelay: `${i * 70}ms` } : undefined}>
           <PlayingCard card={c} small={small} />
         </span>
+      ))}
+      {Array.from({ length: Math.max(0, slots - cards.length) }, (_, i) => (
+        <span key={cards.length + i} className={`card card-empty ${small ? 'card-sm' : ''}`} />
       ))}
     </span>
   );

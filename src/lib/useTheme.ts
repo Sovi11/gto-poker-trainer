@@ -3,23 +3,15 @@ import { usePersistentState } from './usePersistentState';
 
 export type Theme = 'dark' | 'light';
 
-function systemTheme(): Theme {
-  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches) {
-    return 'light';
-  }
-  return 'dark';
-}
-
-// Theme with persistence. First visit follows the OS preference; after the
-// user toggles, their choice sticks.
+// The site is made for the dark; light is one click away and sticks.
 export function useTheme() {
-  const [theme, setTheme] = usePersistentState<Theme>('ui.theme', systemTheme());
+  const [theme, setTheme] = usePersistentState<Theme>('ui.look', 'dark');
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     // keep the browser chrome (mobile address bar) matching
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'light' ? '#efede6' : '#0c1014');
+    if (meta) meta.setAttribute('content', theme === 'light' ? '#f6f7f5' : '#0b0e0d');
   }, [theme]);
 
   const toggle = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));

@@ -37,7 +37,7 @@ export function StatsView() {
         <div className="panel empty-state">
           <h2>No hands yet</h2>
           <p className="muted">
-            Sit down at the Play table and your results appear here — win rate against each bot, a results graph, and
+            Sit down with the bots and your results appear here — win rate against each bot, a results graph, and
             every hand you play, ready to save and analyze.
           </p>
         </div>
@@ -48,10 +48,10 @@ export function StatsView() {
 
   return (
     <div className="view">
-      <div className="panel">
-        <h2>Your Stats</h2>
+      <div className="page-head">
+        <h2>Results</h2>
         <p className="muted">
-          {stats.hands} hands played · results are tracked per profile and stay in this browser.
+          {stats.hands} hands played · each player on this device has their own results.
         </p>
         <div className="subtabs stats-tabs">
           {(['overview', 'bots', 'hands', 'saved'] as Tab[]).map((t) => (

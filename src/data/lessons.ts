@@ -58,7 +58,7 @@ A common misconception: GTO is NOT about always making the "best" play against a
 
 Why learn it first? Because you can't recognize a mistake until you know what the unexploitable play looks like. A player who calls too much (a station) is only "too much" relative to the GTO calling frequency. Learn the baseline; print money by deviating.
 
-In this app: the Solver tab shows you equilibrium-ish ranges and exact hand-vs-hand equities. The Play tab lets you practice deviating against bots whose leaks you can see.`,
+On this site: the Solver shows you equilibrium-ish ranges and exact hand-vs-hand equities. At the table you can practice deviating against bots whose leaks you can see.`,
         takeaways: [
           'GTO = unexploitable baseline (Nash equilibrium), not "best vs this villain".',
           'Exploitative play = deviating from GTO to punish a specific leak.',
@@ -388,7 +388,7 @@ The practical consequence: open wider in late position, tighter in early positio
 
 "Realizing equity" means actually getting to showdown and winning the share your cards deserve. OOP, you realize less than your raw equity because you face tough decisions; IP, you realize more. A hand like 76s is a fold UTG but a profitable open on the Button.
 
-In this app: the Solver → Preflop Charts tab shows position-by-position opening ranges. Notice how the grid expands as position improves.`,
+On this site: Solver → Preflop Charts shows position-by-position opening ranges. Notice how the grid expands as position improves.`,
         takeaways: [
           'Position = information = the biggest structural edge in poker.',
           'Open tighter early (UTG ~15%), wider late (BTN ~45%).',
@@ -437,7 +437,7 @@ The shape of a good RFI range:
 
 Don't memorize 1,326 combos. Memorize the *edges* of each range — the weakest hand you'd open from each seat — and the shape fills in. Use the chart grids until the patterns are automatic, then drill them.
 
-In this app: open the Solver → Preflop Charts, pick a position, and study the grid. The Play tab deals real hands so you can test whether you'd open them.`,
+On this site: open Solver → Preflop Charts, pick a position, and study the grid. The table deals real hands so you can test whether you'd open them.`,
         takeaways: [
           'RFI = the hands you open when first to act.',
           'Memorize the edges of each range, not every combo.',
@@ -1703,7 +1703,7 @@ Why it matters: nut advantage is what licenses big and overbet sizing, because y
 
 The meta-skill: GTO is your default, reads are your adjustments. Against unknowns, play the baseline. As reads form, deviate — and remember a good player will counter-adjust.
 
-In this app: the Bots tab lists each opponent's archetype and the exploit. Play hundreds of hands against each in the Play tab and feel the adjustment in your bones.`,
+On this site: Play → Opponents lists each opponent's archetype and the exploit. Play hundreds of hands against each and feel the adjustment in your bones.`,
         takeaways: [
           'Nit → bluff more. Station → value-bet, never bluff.',
           'Maniac → tighten, trap, call down lighter. Reg → small exploits only.',
@@ -2249,7 +2249,7 @@ The fix is mechanical, not psychological: set a stop-loss before the session, ta
         minutes: 7,
         body: `Everything in this course only compounds if you turn it into a loop: study the baseline, play volume, review the spots you misplayed, adjust, and repeat. Skip any step and the loop breaks — theory without volume never becomes instinct, and volume without review just grooves your leaks deeper.
 
-The highest-leverage habit is honest review. Mark the hands you weren’t sure about during a session and go back to them: check them against the theory here, run the math in the Drills tab, and decide what the right play was — independent of whether the hand won. A loss you review and fix is worth more than a win you never think about.
+The highest-leverage habit is honest review. Mark the hands you weren’t sure about during a session and go back to them: check them against the theory here, run the math in the drills, and decide what the right play was — independent of whether the hand won. A loss you review and fix is worth more than a win you never think about.
 
 Balance the inputs. Ranges and theory sharpen your defaults; the Drills keep the math fast; playing exposes new leaks to review. Track what you get wrong, fix one thing at a time, and let the loop run. There’s no shortcut, but it compounds.`,
         takeaways: [

@@ -12,15 +12,14 @@ the app is fully local and makes no network calls.
 
 Free and open-source (MIT). Runs in your browser; signing in is optional and only exists to sync your own progress.
 
-**Installable.** On phone or desktop, hit **Install** in the top bar (or Share → Add to Home Screen
+**Installable.** On phone or desktop, hit **Install** in the top bar or on the account page (or Share → Add to Home Screen
 on iOS) and it runs as a standalone app — offline included.
 
 ## Features
 
-### 📅 Daily Puzzle
-One puzzle a day — the same for every player, generated deterministically from the date
-(no backend). Wordle-style guessing with higher/lower hints, a daily streak, and an
-emoji-grid share button.
+### 📅 Hand of the day
+One real recorded hand a day, the same for every player, stopped at a decision: fold, call or
+jam? Then see what the real player did and how it ended, with a daily streak and a share button.
 
 ### 📚 Learn — a structured GTO course
 Four modules, ten lessons, with key-takeaway summaries and progress tracking:

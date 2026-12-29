@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Hand, candidateSeats, replayState } from '../lib/handReplay';
+import { Hand, SEAT_LETTERS, candidateSeats, moneyText, replayState } from '../lib/handReplay';
 import { HandPlayStats, fetchHandPlays } from '../lib/handPlays';
 import { cachedLibrary, loadLibrary } from '../lib/handLibrary';
 import { useProfileState } from '../lib/profiles';
 import { supabaseEnabled } from '../lib/supabase';
 import { HandTheater } from './HandTheater';
-
-const SEAT_LETTERS = 'ABCDEF';
 
 type Sort = 'pot' | 'action' | 'popular' | 'unplayed' | 'random';
 const SORTS: { id: Sort; label: string }[] = [
@@ -96,7 +94,7 @@ export function StudyView() {
     return (
       <div className="view">
         <div className="panel empty-state">
-          <h2>Study</h2>
+          <h2>Real hands</h2>
           <p className="muted">Loading the hand library…</p>
         </div>
       </div>
@@ -105,8 +103,8 @@ export function StudyView() {
 
   return (
     <div className="view">
-      <div className="panel">
-        <h2>Study</h2>
+      <div className="page-head">
+        <h2>Real hands</h2>
         <p className="muted">
           {HANDS.length} real recorded hands. Pick a seat blind, watch it play out, and call the decisions before they
           happen. Nobody’s cards — or names — are shown until the hand is over.
@@ -174,8 +172,7 @@ export function StudyView() {
 function SeatPicker({ hand, onPick, onCancel }: { hand: Hand; onPick: (s: number) => void; onCancel: () => void }) {
   const seats = candidateSeats(hand);
   const start = replayState(hand, 0);
-  const sym = hand.symbol ?? (hand.currency === 'USD' ? '$' : '');
-  const money = (x: number) => `${sym}${x.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  const money = (x: number) => moneyText(hand, x);
 
   return (
     <div className="panel seat-pick">
@@ -187,7 +184,7 @@ function SeatPicker({ hand, onPick, onCancel }: { hand: Hand; onPick: (s: number
       <div className="seat-options">
         {seats.map((i) => (
           <button key={i} className="seat-option" onClick={() => onPick(i)}>
-            <span className="seat-letter">Seat {SEAT_LETTERS[i] ?? i + 1}</span>
+            <span className="seat-letter">Seat {SEAT_LETTERS[i]}</span>
             <span className="seat-stat">
               {money(hand.stacks[i])} <span className="muted small">stack</span>
             </span>
@@ -201,7 +198,7 @@ function SeatPicker({ hand, onPick, onCancel }: { hand: Hand; onPick: (s: number
         ))}
       </div>
       <button className="link-btn" onClick={onCancel}>
-        ← pick a different hand
+        Pick a different hand
       </button>
     </div>
   );

@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { getSession, onAuthChange, signOut, supabaseEnabled } from './supabase';
+import { linkAccount } from './account';
 import {
   SyncStatus,
-  getCloudLink,
   getSyncStatus,
   nudgeSync,
   onSyncStatus,
-  setCloudLink,
   startSync,
   stopSync,
 } from './sync';
@@ -24,7 +23,7 @@ export interface Cloud {
   signOut: () => Promise<void>;
 }
 
-export function useCloud(profileId: string, onRemoteApplied: () => void): Cloud {
+export function useCloud(profileId: string, onRemoteApplied: () => void, onAccount: (id: string) => void): Cloud {
   const [status, setStatus] = useState<SyncStatus>(() =>
     supabaseEnabled() ? getSyncStatus() : 'disabled',
   );
@@ -49,14 +48,13 @@ export function useCloud(profileId: string, onRemoteApplied: () => void): Cloud 
       if (startedForUid === uid) return; // INITIAL_SESSION + SIGNED_IN both fire
       startedForUid = uid;
 
-      let link = getCloudLink();
-      if (!link || link.uid !== uid) {
-        // First sign-in in this browser: the profile you are using becomes
-        // the synced one.
-        link = { uid, profileId };
-        setCloudLink(link);
+      const link = await linkAccount(uid, profileId).catch(() => null); // unreachable: the next visit tries again
+      if (stopped || !link) return;
+      if (link.fresh) {
+        onAccount(link.profileId); // reopens as the account's player, which starts the sync
+        return;
       }
-      if (link.profileId !== profileId) return; // a different profile owns the account
+      if (link.profileId !== profileId) return; // a different player owns the account
       const me = listProfiles().find((p) => p.id === profileId);
       const changed = await startSync(uid, profileId, {
         name: me?.name ?? 'Player',
@@ -82,7 +80,7 @@ export function useCloud(profileId: string, onRemoteApplied: () => void): Cloud 
       window.removeEventListener('focus', nudge);
       stopSync();
     };
-    // onRemoteApplied intentionally not a dep: it only bumps a remount counter.
+    // The callbacks are intentionally not deps: they only remount the page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileId]);
 
