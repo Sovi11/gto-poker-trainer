@@ -4,7 +4,7 @@ import { handVsHandEquity } from '../engine/equity';
 import { parseRange } from '../engine/range';
 import { handClassOf } from '../bots/preflopStrength';
 import { requiredEquity, minDefenseFrequency, alpha, balancedBluffFraction } from '../engine/gtomath';
-import { DRILL_TYPES, DRILL_CATEGORIES, drillTypesIn, generateDrill } from './types';
+import { DRILL_TYPES, DRILL_CATEGORIES, drillTypesIn, generateDrill, isRight, readNumber } from './types';
 
 describe('drill generators produce well-formed drills', () => {
   it('every generated drill is internally valid across many seeds', () => {
@@ -96,6 +96,32 @@ describe('range and equity drills are grounded in the engine', () => {
       const shouldOpen = parseRange(rangeStr).has(cls);
       expect(d.input.correct).toBe(shouldOpen ? 0 : 1); // choice 0 = Open
     }
+  });
+
+  it('outs-equity takes the rule of thumb, the exact chance, and anything between', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const d = get('outs-equity').generate(mulberry32(seed));
+      if (d.input.kind !== 'number') throw new Error('expected a number');
+      const [, outs, street] = d.prompt.match(/have (\d+) outs on the (flop|turn)/)!;
+      const miss = street === 'flop' ? ((47 - +outs) / 47) * ((46 - +outs) / 46) : (46 - +outs) / 46;
+      const exact = 100 * (1 - miss), rule = +outs * (street === 'flop' ? 4 : 2);
+      for (const answer of [exact, rule, (exact + rule) / 2]) expect(isRight(d.input, answer), `${d.prompt} ${answer}`).toBe(true);
+      expect(isRight(d.input, Math.max(exact, rule) + 5)).toBe(false);
+      expect(isRight(d.input, Math.min(exact, rule) - 5)).toBe(false);
+    }
+  });
+
+  it('equity-compare never asks about a coin flip', () => {
+    for (let seed = 1; seed <= 400; seed++) {
+      const d = get('equity-compare').generate(mulberry32(seed));
+      const [a, b] = [...d.explanation.matchAll(/([\d.]+)%/g)].map((m) => +m[1]);
+      expect(Math.abs(a - b), d.explanation).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it('only takes a percentage from 0 to 100', () => {
+    const pct = { kind: 'number', correct: 30, tolerance: 1.5, unit: '%' } as const;
+    expect(['-5', '0', '30', '100', '999', '', 'abc'].map((t) => readNumber(pct, t))).toEqual([null, 0, 30, 100, null, null, null]);
   });
 
   it('equity-compare picks the hand that is actually ahead', () => {

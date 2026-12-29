@@ -355,7 +355,6 @@ function PushFoldTool() {
       <div className="slider-row">
         <input type="range" aria-label="Stack in big blinds" min={1} max={20} value={bb} onChange={(e) => setBb(Number(e.target.value))} />
         <span className="depth-badge">{bb} BB</span>
-        {entry.bb !== bb && <span className="muted small">nearest chart: {entry.bb} BB</span>}
       </div>
       <div className="pushfold-grids">
         <div>

@@ -49,10 +49,7 @@ export function HandTheater({
     if (done || pendingDecision !== null) return;
     const next = hand.steps[step];
     const delay = next?.t === 'board' ? 1250 : 950;
-    timer.current = window.setTimeout(() => {
-      setStep((s) => s + 1);
-      setLastVerdict(null);
-    }, delay);
+    timer.current = window.setTimeout(() => setStep((s) => s + 1), delay);
     return () => {
       if (timer.current) window.clearTimeout(timer.current);
     };
@@ -85,6 +82,10 @@ export function HandTheater({
   const money = (x: number) => moneyText(hand, x);
   const right = guesses.filter((g) => g.right).length;
 
+  /** Straight to your next decision, or to the end of the hand. */
+  const skipAhead = () =>
+    setStep(decisions.find((d) => d >= step && !guesses.some((g) => g.step === d)) ?? hand.steps.length);
+
   const showCards = (i: number) => i === seat || reveal || state.shown[i];
 
   return (
@@ -113,7 +114,17 @@ export function HandTheater({
         <MoveButtons hand={hand} step={pendingDecision} onPick={answer} />
       )}
 
-      {lastVerdict && (
+      {!done && pendingDecision === null && (
+        <p className="hotd-playing muted">
+          Playing out the hand.{' '}
+          <button className="text-btn" onClick={skipAhead}>
+            Skip ahead
+          </button>
+        </p>
+      )}
+
+      {/* Stays up until your next decision, so there is time to read it. */}
+      {lastVerdict && pendingDecision === null && !reveal && (
         <div className={`theater-verdict ${lastVerdict.right ? 'good' : 'bad'}`}>
           {lastVerdict.right ? '✓ They did the same: ' : '✗ They chose to '}
           <strong>{lastVerdict.actual}</strong>

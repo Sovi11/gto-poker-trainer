@@ -11,3 +11,10 @@ export function playLinkTarget(search: string): string | null {
   const id = new URLSearchParams(search).get('play')?.trim().toLowerCase();
   return id && ALL_OPPONENTS.some((b) => b.id === id) ? id : null;
 }
+
+/** The same address without the opponent. Once you sit down, a refresh should find your table, not the setup page. */
+export function withoutPlayLink(href: string): string {
+  const url = new URL(href);
+  url.searchParams.delete('play');
+  return url.pathname + url.search + url.hash;
+}

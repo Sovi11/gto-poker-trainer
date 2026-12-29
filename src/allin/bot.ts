@@ -14,7 +14,7 @@ import { Action, BotAction, GameState, Raw } from './protocol';
 import { parseCard } from '../engine/cards';
 import { handClassOf, handPercentile } from '../bots/preflopStrength';
 import { parseRange } from '../engine/range';
-import { nearestPushFold } from '../gto/pushfold';
+import { originalJams } from './jam-chart';
 import { drawStrength, RangeBelief } from './ranges';
 import { equity } from './equity';
 import { solveRiver, unbeatableRiver } from './river';
@@ -197,7 +197,7 @@ export class ArenaBot {
     const raises = Math.max(this.preRaises, s.actionHistory.filter(a => a.action === 'raise' || a.action === 'all_in').length);
     const premium = parseRange('QQ+, AKs, AKo').has(cls);
     if (effective <= 10 && button && raises === 0) {
-      return parseRange(nearestPushFold(effective).sbShove).has(cls) ? this.raise(s, committed + s.yourStack) : Action.fold();
+      return parseRange(originalJams(effective)).has(cls) ? this.raise(s, committed + s.yourStack) : Action.fold();
     }
     const facingJam = s.opponentStacks[0] === 0 && s.toCall > 0;
     if (facingJam) {

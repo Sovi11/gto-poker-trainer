@@ -46,6 +46,16 @@ describe('bet sizing', () => {
     expect(defaultSize(s)).toBe(10);
   });
 
+  it('never shows the same size twice, or a bigger size before a smaller one', () => {
+    const hand = deal([1000, 1000, 1000], 0);
+    // First in, a pot raise is 35: that is less than 4 BB, so 4 BB goes.
+    expect(presets(spotFor(hand)).map((p) => [p.key, p.label, p.to])).toEqual([['1', '2.5 BB', 25], ['2', '3 BB', 30], ['4', 'Pot', 35], ['5', 'All-in', 1000]]);
+    hand.act('raise', 20);
+    hand.act('fold');
+    // A raise to 20 and the big blind to act: a pot raise is 65, so 4x (80) goes.
+    expect(presets(spotFor(hand)).map((p) => p.to)).toEqual([50, 60, 65, 1000]);
+  });
+
   it('prices a bluff and a call', () => {
     const base = { preflop: false, pot: 711, currentBet: 0, committed: 0, bigBlind: 10, minRaiseTo: 10, maxRaiseTo: 1232, opponentMax: 2000, callers: 0, callAmount: 0, callWins: 711 };
     expect(foldsNeeded(533, base)).toBeCloseTo(0.428, 3);
@@ -71,6 +81,7 @@ describe('bet sizing', () => {
         const legal = hand.legalActions(), s = spotFor(hand), sizes = presets(s);
         expect(sizes.filter((p) => p.key === '5').map((p) => p.label)).toEqual(['All-in']);
         expect(sizes.filter((p) => p.label === 'Pot').every((p) => p.key === '4')).toBe(true);
+        for (let i = 1; i < sizes.length; i++) expect(sizes[i].to).toBeGreaterThan(sizes[i - 1].to);
         for (const p of [...sizes, { to: defaultSize(s) }]) {
           expect(p.to).toBeGreaterThanOrEqual(legal.minRaiseTo);
           expect(p.to).toBeLessThanOrEqual(legal.maxRaiseTo);

@@ -1,5 +1,6 @@
 import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { HoldemHand, HandConfig, joinNames } from '../game/holdem';
+import { logUntil, runout } from '../game/runout';
 import { BOTS, BotProfile, botById, shortName } from '../bots/personalities';
 import { CardRow } from './Card';
 import { BetControls, TableAction } from './BetControls';
@@ -12,6 +13,7 @@ import { loadTable, movesOf, pauseTable, SavedTable, saveTable } from '../lib/sa
 import { HERO } from '../lib/curves';
 import { heroHabits, Vpip, vpipByPlayer, vpipText } from '../lib/tableStats';
 import { CoachNote, handNotes, NOTES_VERSION, rankNotes } from '../coach/notes';
+import { withoutPlayLink } from '../lib/deepLink';
 import { ALLIN_VERSIONS, AllinId, isAllinId } from '../allin/versions';
 import { AllinOpponent } from '../allin/opponent';
 import { HandFeed, toEngineAction } from '../allin/table';
@@ -22,6 +24,10 @@ const SB = 5;
 const BB = 10;
 /** Pause before a bot's action lands, so you can follow the hand. */
 const BOT_DELAY_MS = 650;
+/** The same once you have folded and are only watching. */
+const WATCH_DELAY_MS = 350;
+/** Between streets when everyone is all in and the rest of the board is dealt. */
+const RUNOUT_DELAY_MS = 1000;
 
 interface SeatConfig {
   id: string;
@@ -41,6 +47,11 @@ export function PlayView({ initialBotId }: { initialBotId?: string | null }) {
   const [seated, setSeated] = useState<{ resume: SavedTable | null } | null>(() =>
     saved && !saved.paused && !initialBotId ? { resume: saved } : null,
   );
+
+  // You are at the table now: a ?play= link has done its job.
+  useEffect(() => {
+    if (seated) window.history.replaceState(null, '', withoutPlayLink(window.location.href));
+  }, [seated]);
 
   if (!seated) {
     return (
@@ -240,6 +251,10 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
   const recordedRef = useRef(false);
   // The coach's notes on the hand that just finished (null until computed).
   const [notes, setNotes] = useState<CoachNote[] | null>(null);
+  // The ledger after a finished hand, held back until its last card is on the table.
+  const settledRef = useRef<{ ledger: TableSession; notes: CoachNote[] } | null>(null);
+  // How many of the all-in streets of hand `hand` have been shown.
+  const [dealt, setDealt] = useState({ hand: 0, streets: 0 });
   const [, setTick] = useState(0);
   const [handNum, setHandNum] = useState(resume?.handNum ?? 0);
   // The seed of the hand in play, and which action was last saved.
@@ -310,7 +325,8 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
     rerender();
   };
 
-  // Once per hand: bank the stacks and write the hand to the log, ledger and saved table.
+  // Once per hand: bank the stacks and write the hand to the log, ledger and saved
+  // table at once, so leaving mid-runout loses nothing. The screen catches up in showSettled.
   const settle = (hand: HoldemHand) => {
     if (recordedRef.current) return;
     recordedRef.current = true;
@@ -326,14 +342,22 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
     recordHand({ ...rec, session: ledger.id, coach: { v: NOTES_VERSION, notes: fresh } });
     saveSession(ledger);
     saveNow(hand, ledger);
-    setSession(ledger);
+    settledRef.current = { ledger, notes: fresh };
+  };
+
+  const showSettled = () => {
+    const done = settledRef.current;
+    if (!done) return;
+    settledRef.current = null;
+    setSession(done.ledger);
     setRecorded((n) => n + 1);
-    setNotes(fresh);
+    setNotes(done.notes);
   };
 
   const nextHand = () => {
     // A click can beat the effect that settles the hand; never deal over an unrecorded one.
     if (handRef.current) settle(handRef.current);
+    showSettled();
     buttonRef.current = (buttonRef.current + 1) % seatsRef.current.length;
     startHand();
   };
@@ -361,11 +385,23 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Everyone is all in: the engine has already settled the hand, but the rest of
+  // the board comes out a street at a time, and nothing gives the result away before it.
+  const streets = handRef.current ? runout(handRef.current) : [];
+  const shown = dealt.hand === handNum ? dealt.streets : 0;
+  const dealing = shown < streets.length;
+  useEffect(() => {
+    if (!dealing) return;
+    const t = setTimeout(() => setDealt({ hand: handNum, streets: shown + 1 }), RUNOUT_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [dealing, handNum, shown]);
+
   // Drive bots automatically.
   useEffect(() => {
     const hand = handRef.current;
     if (!hand || hand.finished) {
       if (hand) settle(hand);
+      if (!dealing) showSettled();
       return;
     }
     const step = `${handNum}:${hand.actions.length}`;
@@ -402,7 +438,7 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
       const t = setTimeout(() => {
         hand.stepBot();
         rerender();
-      }, BOT_DELAY_MS);
+      }, hand.players[0].folded ? WATCH_DELAY_MS : BOT_DELAY_MS);
       return () => clearTimeout(t);
     }
   });
@@ -419,7 +455,8 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
 
   if (!hand) return <div className="view">Dealing…</div>;
 
-  const showdown = hand.finished;
+  const showdown = hand.finished && !dealing;
+  const board = dealing ? hand.board.slice(0, streets[shown]) : hand.board;
 
   // Chips each seat collected, and whether any of it was the main pot.
   const won = hand.players.map((_, i) => {
@@ -433,6 +470,13 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
     return { chips, main, split };
   });
   const contested = hand.players.filter((p) => !p.folded).length > 1;
+  const watching = !hand.finished && hand.players[0].folded;
+  const skip = () => {
+    if (dealing) return setDealt({ hand: handNum, streets: streets.length });
+    while (!hand.finished && hand.stepBot());
+    setDealt({ hand: handNum, streets: 5 }); // past every street: you asked for the end
+    rerender();
+  };
 
   const doAct = (kind: TableAction, amt?: number) => {
     apply(kind, amt);
@@ -454,14 +498,14 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
 
         <div className="table-felt" ref={showTable}>
           <div className="table-center">
-            <div className="pot-chip">Pot {showdown ? hand.results.reduce((sum, r) => sum + r.amount, 0) : hand.pot}</div>
-            <CardRow cards={hand.board} dealt slots={5} />
+            <div className="pot-chip">Pot {hand.finished ? hand.results.reduce((sum, r) => sum + r.amount, 0) : hand.pot}</div>
+            <CardRow cards={board} dealt slots={5} />
           </div>
 
           {hand.players.map((p, i) => {
             const isCurrent = hand.toActIndex === i && !hand.finished;
-            const { chips, main, split } = won[i];
-            const reveal = p.isHuman || showdown;
+            const { chips, main, split } = dealing ? { chips: 0, main: false, split: false } : won[i];
+            const reveal = p.isHuman || showdown || (dealing && !p.folded);
             const pos = seatPosition(i, hand.players.length);
             // The badge says the amount too ("CALL 10"), so the chips show only until there is one.
             const badge = isCurrent || chips > 0 ? null : p.lastAction;
@@ -476,7 +520,7 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
                     {!p.isHuman && botById(p.bot!.id).avatar} <span className="seat-label">{shortName(p.name)}</span>
                     {hand.buttonIndex === i && <span className="dealer-btn">D</span>}
                   </span>
-                  <span className="seat-stack">{p.stack}</span>
+                  <span className="seat-stack">{dealing ? p.stack - won[i].chips : p.stack}</span>
                 </div>
                 <SeatStats row={session.rows[i]} vpip={vpips[i === 0 ? HERO : p.id]} />
                 <div className="seat-cards">
@@ -491,7 +535,7 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
                 {showdown && contested && !p.folded && p.hole && (
                   <div className="seat-made">{describeHand(evaluateBest([...p.hole, ...hand.board]))}</div>
                 )}
-                {p.committed > 0 && !showdown && !badge && <div className="seat-bet">{p.committed}</div>}
+                {p.committed > 0 && !hand.finished && !badge && <div className="seat-bet">{p.committed}</div>}
                 {isCurrent && !p.isHuman && (
                   <div className="seat-thinking" aria-label="thinking">
                     <span />
@@ -514,12 +558,14 @@ function Table({ botIds, resume, onPause }: { botIds: string[]; resume: SavedTab
 
         {hand.isHumanTurn() && <BetControls key={`${handNum}:${hand.actions.length}`} hand={hand} onAct={doAct} />}
 
+        {(dealing || watching) && <SkipBar text={dealing ? 'All in. Dealing the rest of the board.' : 'You folded. Watching the rest.'} onSkip={skip} />}
+
         {showdown && <Result hand={hand} net={hand.players[0].stack - heroStartRef.current} onNext={nextHand} />}
 
         {showdown && notes && <CoachLine notes={notes} />}
       </div>
 
-      <TableRecords hand={hand} session={session} hands={hands} vpips={vpips} />
+      <TableRecords log={dealing ? logUntil(hand, streets[shown]) : hand.log} session={session} hands={hands} vpips={vpips} />
     </div>
   );
 }
@@ -581,8 +627,8 @@ function CoachLine({ notes }: { notes: CoachNote[] }) {
   );
 }
 
-// Who won what, in words, with your own result and the way on.
-function Result({ hand, net, onNext }: { hand: HoldemHand; net: number; onNext: () => void }) {
+/** N moves things along: to the end of a hand you are only watching, then to the next one. */
+function useNextKey(onNext: () => void) {
   const next = useRef(onNext);
   next.current = onNext;
   useEffect(() => {
@@ -593,6 +639,24 @@ function Result({ hand, net, onNext }: { hand: HoldemHand; net: number; onNext: 
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
   }, []);
+}
+
+// Nothing left for you to decide: watch, or go straight to the result.
+function SkipBar({ text, onSkip }: { text: string; onSkip: () => void }) {
+  useNextKey(onSkip);
+  return (
+    <div className="action-bar result-bar">
+      <span className="muted">{text}</span>
+      <button className="primary big" onClick={onSkip}>
+        Skip to the end <kbd>N</kbd>
+      </button>
+    </div>
+  );
+}
+
+// Who won what, in words, with your own result and the way on.
+function Result({ hand, net, onNext }: { hand: HoldemHand; net: number; onNext: () => void }) {
+  useNextKey(onNext);
   return (
     <div className="action-bar result-bar" role="status">
       <div className="result-pots">

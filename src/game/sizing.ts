@@ -73,8 +73,9 @@ export interface SizePreset {
 }
 
 /**
- * Quick sizes for this spot. Illegal ones are left out, but the rest keep their
- * keys: 4 is always a pot-sized bet and 5 always all-in, never one for the other.
+ * Quick sizes for this spot, smallest first. Illegal ones are left out, and so is
+ * any that is not smaller than a pot-sized raise. The rest keep their keys: 4 is
+ * always a pot-sized bet and 5 always all-in, never one for the other.
  */
 export function presets(s: BetSpot): SizePreset[] {
   const sizes: [string, number][] = opened(s)
@@ -83,9 +84,11 @@ export function presets(s: BetSpot): SizePreset[] {
       ? [['2.5 BB', 2.5 * s.bigBlind], ['3 BB', 3 * s.bigBlind], ['4 BB', 4 * s.bigBlind], ['Pot', potSizeTo(1, s)]]
       : [['⅓', potSizeTo(1 / 3, s)], ['½', potSizeTo(1 / 2, s)], ['¾', potSizeTo(3 / 4, s)], ['Pot', potSizeTo(1, s)]];
   const out: SizePreset[] = [];
+  const pot = Math.round(potSizeTo(1, s));
   sizes.forEach(([label, raw], i) => {
     const to = Math.round(raw);
-    if (to >= s.minRaiseTo && to < s.maxRaiseTo) out.push({ key: `${i + 1}`, label, to });
+    if (to < s.minRaiseTo || to >= s.maxRaiseTo || (label !== 'Pot' && to >= pot)) return;
+    if (to > (out[out.length - 1]?.to ?? 0)) out.push({ key: `${i + 1}`, label, to });
   });
   return [...out, { key: '5', label: 'All-in', to: s.maxRaiseTo }];
 }

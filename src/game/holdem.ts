@@ -185,7 +185,9 @@ export class HoldemHand {
     const canCall = toCall > 0 && p.stack > 0;
     const minRaiseTo = this.currentBet + this.minRaise;
     const maxRaiseTo = p.committed + p.stack; // all-in
-    const canRaise = p.stack > toCall && p.mayRaise;
+    // Someone has to be able to answer a raise: with everyone else all in, it is call or fold.
+    const answerable = this.players.some((q) => q !== p && !q.folded && !q.allIn);
+    const canRaise = p.stack > toCall && p.mayRaise && answerable;
     return {
       canFold: toCall > 0,
       canCheck,

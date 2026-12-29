@@ -58,7 +58,7 @@ export const STATS: StatDef[] = [
   },
   {
     id: 'openLoose',
-    label: 'Plays too many hands',
+    label: 'Plays hands the chart folds',
     measures: 'pots nobody had raised where the starting-hand chart folds your hand and you played it',
     scope: 'table',
     target: all(0, 0.15),

@@ -20,7 +20,7 @@ export type DrillCategory = 'Math' | 'Preflop' | 'Postflop' | 'Equity';
 
 export type DrillInput =
   | { kind: 'choice'; choices: string[]; /** Cards drawn beside each choice. */ hands?: Card[][]; correct: number }
-  | { kind: 'number'; correct: number; tolerance: number; unit: string };
+  | { kind: 'number'; correct: number; /** Another good answer: anything from one to the other counts. */ exact?: number; tolerance: number; unit: string };
 
 export interface Drill {
   typeId: string;
@@ -30,6 +30,18 @@ export interface Drill {
   cards?: { label: string; cards: Card[] };
   input: DrillInput;
   explanation: string; // shown after answering — the teaching payload
+}
+
+type NumberInput = Extract<DrillInput, { kind: 'number' }>;
+
+/** What was typed, or null if it is not a number or could not be a percentage. */
+export function readNumber(input: NumberInput, typed: string): number | null {
+  const v = typed.trim() === '' ? NaN : Number(typed);
+  return Number.isFinite(v) && (input.unit !== '%' || (v >= 0 && v <= 100)) ? v : null;
+}
+
+export function isRight({ correct, exact = correct, tolerance }: NumberInput, v: number): boolean {
+  return v >= Math.min(correct, exact) - tolerance && v <= Math.max(correct, exact) + tolerance;
 }
 
 export interface DrillType {
@@ -146,12 +158,14 @@ const outsToEquity: DrillType = {
     const onFlop = rng() < 0.5;
     const streets = onFlop ? 2 : 1;
     const eq = ruleOfNEquity(outs, streets);
+    const miss = ((46 - outs) / 46) * (onFlop ? (47 - outs) / 47 : 1);
+    const exact = round1(100 * (1 - miss));
     return {
       typeId: 'outs-equity',
       category: 'Equity',
       prompt: `You have ${outs} outs on the ${onFlop ? 'flop, with two cards' : 'turn, with one card'} to come. Roughly how often do you hit?`,
-      input: { kind: 'number', correct: eq, tolerance: 3, unit: '%' },
-      explanation: `Rule of ${onFlop ? '4 (flop)' : '2 (turn)'}: ${outs} × ${onFlop ? 4 : 2} ≈ ${eq}%. (Slightly lower for large out counts.)`,
+      input: { kind: 'number', correct: eq, exact, tolerance: 3, unit: '%' },
+      explanation: `Rule of ${onFlop ? '4 (flop)' : '2 (turn)'}: ${outs} × ${onFlop ? 4 : 2} ≈ ${eq}%. Counted exactly it is ${exact}%.${exact < eq - 3 ? ' With this many outs the rule runs high.' : ''}`,
     };
   },
 };
@@ -162,11 +176,17 @@ const equityCompare: DrillType = {
   category: 'Equity',
   blurb: 'Read equity on a flop.',
   generate(rng) {
-    const d = drawCards(rng, 7);
-    const a: [Card, Card] = [d[0], d[1]];
-    const b: [Card, Card] = [d[2], d[3]];
-    const board = d.slice(4, 7); // flop -> exact enumeration of the remaining runout
-    const res = handVsHandEquity(a, b, board, 4000, Math.floor(rng() * 1e9));
+    const deal = () => {
+      const d = drawCards(rng, 7);
+      const a: [Card, Card] = [d[0], d[1]];
+      const b: [Card, Card] = [d[2], d[3]];
+      const board = d.slice(4, 7); // flop -> exact enumeration of the remaining runout
+      return { a, b, board, res: handVsHandEquity(a, b, board, 4000, Math.floor(rng() * 1e9)) };
+    };
+    // A near tie has no fair answer, so deal again.
+    let q = deal();
+    while (Math.abs(q.res.equity - 0.5) < 0.025) q = deal();
+    const { a, b, board, res } = q;
     const aAhead = res.equity >= 0.5;
     return {
       typeId: 'equity-compare',

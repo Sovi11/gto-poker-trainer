@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playLinkTarget } from './deepLink';
+import { playLinkTarget, withoutPlayLink } from './deepLink';
 import { botById } from '../bots/personalities';
 
 describe('?play= deep link', () => {
@@ -24,6 +24,13 @@ describe('?play= deep link', () => {
     expect(playLinkTarget('?play=')).toBeNull();
     expect(playLinkTarget('?play=allin-v3')).toBeNull();
     expect(playLinkTarget('?tab=play')).toBeNull();
+  });
+
+  it('comes off the address once you sit down, so a refresh finds your table and not the setup page', () => {
+    expect(withoutPlayLink('https://foldcalljam.com/?play=allin-v2')).toBe('/');
+    expect(withoutPlayLink('https://foldcalljam.com/?play=allin-v2#play')).toBe('/#play');
+    expect(withoutPlayLink('https://sovi11.github.io/x/?a=1&play=gto&b=2#play')).toBe('/x/?a=1&b=2#play');
+    expect(withoutPlayLink('https://foldcalljam.com/#play')).toBe('/#play');
   });
 
   it('names ALLIN in stats and the coach instead of falling back to GTO Greg', () => {

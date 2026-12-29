@@ -660,13 +660,13 @@ Both plays punish passive lines — capped ranges and limps are invitations to a
         id: 'push-fold',
         title: 'Short-stack push/fold (Nash)',
         minutes: 8,
-        body: `When you're short (roughly under 15-20 big blinds), postflop play matters less and a simple jam-or-fold strategy is near-optimal. At these depths the math is essentially solved: the Nash push/fold charts tell you exactly which hands to shove and which to call a shove with, by stack depth.
+        body: `When you're short (roughly under 15-20 big blinds), postflop play matters less and a simple jam-or-fold strategy is near-optimal. At these depths the math is solved: the Nash charts tell you which hands to jam and which to call a jam with, by stack depth.
 
 Why jam instead of min-raise? With a short stack, raising commits a large fraction of your chips anyway, and going all-in denies your opponent the chance to outplay you postflop while maximizing fold equity.
 
-The shorter you get, the wider you jam — at 1-2 BB you're shoving almost any two cards in the small blind. As you climb toward 15-20 BB the range tightens toward genuinely strong hands.
+The shorter you get, the wider you jam — at 1-2 BB you're shoving almost any two cards in the small blind. It tightens as you climb, but less than most people think: one-on-one the small blind jams about 58% of hands at 10 BB and still about 40% at 20 BB.
 
-In this app: Solver → Push/Fold lets you pick an effective stack in BB and see the exact SB shove and BB call ranges from the Nash tables. This is the highest-ROI thing to memorize for tournaments.`,
+In this app: Solver → Jam or fold shows the small blind’s jams and the big blind’s calls for every stack from 1 to 20 BB. This is the highest-ROI thing to memorize for tournaments.`,
         takeaways: [
           'Under ~15-20 BB, jam-or-fold is near-optimal and essentially solved.',
           'Shorter stack → wider jams; deeper → tighter.',
@@ -685,7 +685,7 @@ In this app: Solver → Push/Fold lets you pick an effective stack in BB and see
             {
               label: 'Jam (all-in)',
               verdict: 'best',
-              because: 'K8o is inside the 8bb Nash SB shove range (K8o+). The jam profits from fold equity plus live equity when called — trust the solved chart over the "it’s only king-eight" instinct.',
+              because: 'K8o is well inside the 8bb chart, which jams every king. The jam profits when they fold and still wins its share when called — trust the solved chart over the "it’s only king-eight" instinct.',
             },
             {
               label: 'Fold',

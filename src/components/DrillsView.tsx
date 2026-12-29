@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Drill, DrillCategory, DRILL_CATEGORIES, DRILL_TYPES, drillTypesIn, generateDrill, generateDrillByType } from '../drills/types';
+import { Drill, DrillCategory, DRILL_CATEGORIES, DRILL_TYPES, drillTypesIn, generateDrill, generateDrillByType, isRight, readNumber } from '../drills/types';
 import { SchedulerState, EMPTY_SCHEDULER, recordAnswer, dueType, reviewCount } from '../drills/scheduler';
 import { usePersistentState } from '../lib/usePersistentState';
 import { CardRow } from './Card';
@@ -56,12 +56,11 @@ export function DrillsView() {
 
   const isCorrect = (): boolean => {
     if (drill.input.kind === 'choice') return selected === drill.input.correct;
-    const v = parseFloat(numInput);
-    return Number.isFinite(v) && Math.abs(v - drill.input.correct) <= drill.input.tolerance;
+    const v = readNumber(drill.input, numInput);
+    return v !== null && isRight(drill.input, v);
   };
 
-  const answerReady =
-    drill.input.kind === 'choice' ? selected !== null : numInput.trim() !== '' && Number.isFinite(parseFloat(numInput));
+  const answerReady = drill.input.kind === 'choice' ? selected !== null : readNumber(drill.input, numInput) !== null;
 
   const submit = () => {
     if (checked) {
@@ -143,6 +142,8 @@ export function DrillsView() {
           <div className="drill-number">
             <input
               type="number"
+              min={drill.input.unit === '%' ? 0 : undefined}
+              max={drill.input.unit === '%' ? 100 : undefined}
               inputMode="decimal"
               aria-label="Your answer"
               value={numInput}

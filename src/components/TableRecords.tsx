@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { joinNames, type HoldemHand, type LogEntry } from '../game/holdem';
+import { joinNames, type LogEntry } from '../game/holdem';
 import { botById } from '../bots/personalities';
 import type { HandRecord } from '../lib/handHistory';
 import { handText, inBlinds, signed } from '../lib/handText';
@@ -16,7 +16,7 @@ const nameOf = (id: string) => botById(id).name;
 const seatName = (h: HandRecord, seat: number) => (h.seats?.[seat] ? nameOf(h.seats[seat]!) : 'You');
 
 /** Beside the table, or under it on a narrow screen: this hand's log, every hand this session, the ledger and everyone's results chart. */
-export function TableRecords({ hand, session, hands, vpips }: { hand: HoldemHand; session: TableSession; hands: HandRecord[]; vpips: Record<string, Vpip> }) {
+export function TableRecords({ log, session, hands, vpips }: { log: LogEntry[]; session: TableSession; hands: HandRecord[]; vpips: Record<string, Vpip> }) {
   const [tab, setTab] = useState<Tab>('now');
   return (
     <div className="panel table-records">
@@ -34,7 +34,7 @@ export function TableRecords({ hand, session, hands, vpips }: { hand: HoldemHand
           </button>
         ))}
       </div>
-      {tab === 'now' && <LiveLog log={hand.log} />}
+      {tab === 'now' && <LiveLog log={log} />}
       {tab === 'hands' && <SessionHands hands={hands} />}
       {tab === 'ledger' && <Ledger session={session} vpips={vpips} />}
       {tab === 'chart' && <ResultsChart session={session} hands={hands} />}

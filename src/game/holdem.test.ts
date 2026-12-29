@@ -125,6 +125,25 @@ describe('incomplete all-in does not reopen the betting', () => {
   });
 });
 
+describe('raising when nobody can answer', () => {
+  const seat = (stack: number, i: number) => ({ id: `p${i}`, name: `P${i}`, isHuman: true, stack });
+
+  it('is not offered once every opponent is all in: call or fold is all that is left', () => {
+    const hand = new HoldemHand({ players: [100, 1000].map(seat), smallBlind: 5, bigBlind: 10, buttonIndex: 0, seed: 1 });
+    hand.act('raise', 100); // all in
+    const legal = hand.legalActions();
+    expect([legal.canFold, legal.canCall, legal.canRaise]).toEqual([true, true, false]);
+  });
+
+  it('is still offered while someone else has chips behind', () => {
+    const hand = new HoldemHand({ players: [100, 1000, 1000].map(seat), smallBlind: 5, bigBlind: 10, buttonIndex: 0, seed: 1 });
+    hand.act('raise', 100);
+    expect(hand.legalActions().canRaise).toBe(true); // the big blind can still call more
+    hand.act('fold');
+    expect(hand.legalActions().canRaise).toBe(false);
+  });
+});
+
 describe('who wins which pot', () => {
   // Deal the given hole cards and board, put everyone all-in for `stacks`, and settle.
   const settle = (stacks: number[], holes: string[], board: string, foldedSeats: number[] = []) => {
