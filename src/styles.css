@@ -1538,7 +1538,7 @@ code { background: var(--input-bg); border: 1px solid var(--border); border-radi
 /* ---------- Play ---------- */
 .play-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .table-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; color: var(--muted); }
-.table-bar .link-btn { padding: 7px 14px; }
+.table-bar .link-btn { flex: none; padding: 7px 14px; }
 .play-main .table-felt { margin: 14px 0 6px; }
 .bet-bar { display: flex; flex-direction: column; gap: 12px; }
 .bet-size { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
