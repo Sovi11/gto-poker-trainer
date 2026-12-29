@@ -80,6 +80,9 @@ export interface TableState {
   shown: boolean[];
 }
 
+/** Seats have letters, not names, so nothing gives the hand away. */
+export const SEAT_LETTERS = 'ABCDEFGHIJ';
+
 /** Money is only ever accurate to cents; keep every total on that grid. */
 function cents(x: number): number {
   return Math.round(x * 100) / 100;
@@ -90,7 +93,8 @@ export function moneySymbol(hand: Pick<Hand, 'symbol' | 'currency'>): string {
   return hand.symbol ?? (hand.currency === 'USD' ? '$' : '');
 }
 
-function label(step: ActStep, hand: Hand): string {
+/** What an action says on the seat: "call $40", "raise to $120". */
+export function actionLabel(step: ActStep, hand: Hand): string {
   const money = (n: number) => `${moneySymbol(hand)}${n.toLocaleString()}`;
   switch (step.a) {
     case 'fold':
@@ -144,7 +148,7 @@ export function replayState(hand: Hand, count: number): TableState {
         contributed[i] = cents(contributed[i] + added);
         stacks[i] = cents(stacks[i] - added);
       }
-      lastAction[i] = label(step, hand);
+      lastAction[i] = actionLabel(step, hand);
     } else if (step.t === 'show') {
       shown[step.p] = true;
     }
@@ -191,19 +195,43 @@ export interface Choice {
   amount?: number;
 }
 
+export interface Price {
+  /** What calling costs: the bet, or your whole stack when that is less. */
+  cost: number;
+  /** What you can win with it. Chips nobody can match are not yours to win. */
+  win: number;
+  /** The share of the time a call has to win to break even, 0 to 1. */
+  need: number;
+}
+
+/** The price of a call at a decision, or null when there is nothing to call. */
+export function priceAt(hand: Hand, stepIndex: number): Price | null {
+  const step = hand.steps[stepIndex];
+  if (!step || step.t !== 'act') return null;
+  const { bets, stacks, contributed, pot } = replayState(hand, stepIndex);
+  const owed = Math.max(...bets) - bets[step.p];
+  const cost = cents(Math.min(owed, stacks[step.p]));
+  if (cost <= 0) return null;
+  const most = contributed[step.p] + cost; // all in for less, you only play for what you match
+  const win = cost < owed ? cents(contributed.reduce((sum, c) => sum + Math.min(c, most), 0)) : pot;
+  return { cost, win, need: cost / (win + cost) };
+}
+
 /** The options to offer at a decision, derived from the table state. */
 export function choicesAt(hand: Hand, stepIndex: number): Choice[] {
   const step = hand.steps[stepIndex];
   if (!step || step.t !== 'act') return [];
   const before = replayState(hand, stepIndex);
-  const owed = Math.max(0, Math.max(...before.bets) - before.bets[step.p]);
-  const money = (n: number) => `${moneySymbol(hand)}${n.toLocaleString()}`;
+  const price = priceAt(hand, stepIndex);
 
-  if (owed > 0) {
+  if (price) {
+    // Raising takes chips behind, and somebody left who can put more in.
+    const canRaise =
+      before.stacks[step.p] > price.cost && before.stacks.some((s, i) => i !== step.p && s > 0 && !before.folded[i]);
     return [
       { a: 'fold', label: 'Fold' },
-      { a: 'call', label: `Call ${money(owed)}`, amount: owed },
-      { a: 'raise', label: 'Raise' },
+      { a: 'call', label: `Call ${moneySymbol(hand)}${price.cost.toLocaleString()}`, amount: price.cost },
+      ...(canRaise ? [{ a: 'raise', label: 'Raise' } as const] : []),
     ];
   }
   return [

@@ -36,7 +36,10 @@ export interface MergeResult {
   pushNeeded: boolean;
 }
 
-/** Last-write-wins per key. Pure so it can be tested to death. */
+/**
+ * Last-write-wins per key. Time 0 means saved before this player ever synced, so
+ * it never beats what the account has. Pure so it can be tested to death.
+ */
 export function mergeStates(local: Envelope, remote: Envelope): MergeResult {
   const merged: Envelope = {};
   const remoteWon: string[] = [];
@@ -54,7 +57,7 @@ export function mergeStates(local: Envelope, remote: Envelope): MergeResult {
       if (v.length !== (r.v as TableSession[]).length || l.t > r.t) pushNeeded = true;
       continue;
     }
-    if (l && (!r || l.t >= r.t)) {
+    if (l && (!r || l.t > r.t || (l.t === r.t && l.t > 0))) {
       merged[k] = l;
       if (!r || l.t > r.t) pushNeeded = true;
     } else if (r) {
@@ -209,21 +212,12 @@ export async function startSync(
     const remote = (row?.data ?? {}) as Envelope;
     const local = buildEnvelope(profileId);
     const { merged, remoteWon, pushNeeded } = mergeStates(local, remote);
-    if (remoteWon.length > 0) {
-      const prefix = scopePrefix(profileId);
-      const ts = loadTs(profileId);
-      applyingRemote = true;
-      try {
-        for (const k of remoteWon) {
-          saveJSON(prefix + k, merged[k].v);
-          ts[k] = merged[k].t;
-        }
-        saveJSON(prefix + TS_KEY, ts);
-      } finally {
-        applyingRemote = false;
-      }
-      changed = true;
-    }
+    const prefix = scopePrefix(profileId);
+    for (const k of remoteWon) writeQuietly(prefix + k, merged[k].v);
+    if (remoteWon.length > 0) changed = true;
+    // From here on every value has a real time, including those saved before the first sync.
+    const now = Date.now();
+    writeQuietly(prefix + TS_KEY, Object.fromEntries(Object.entries(merged).map(([k, s]) => [k, s.t || now])));
     if (await pullHands(supabase, uid, profileId, writeQuietly)) changed = true;
     if (pushNeeded || !row) {
       await pushNow();
@@ -252,23 +246,20 @@ export function nudgeSync(): void {
   if (active && (dirty || status === 'offline')) schedulePush();
 }
 
-/** The remote profile identity, for restoring an account on a fresh device. */
+/** The name and avatar saved with an account, or null for a new account. Throws when the cloud can't be reached. */
 export async function fetchRemoteProfile(
   uid: string,
 ): Promise<{ name: string; avatar: string } | null> {
-  try {
-    const supabase = await getSupabase();
-    const { data: row } = await supabase
-      .from('player_state')
-      .select('profile')
-      .eq('user_id', uid)
-      .maybeSingle();
-    const p = row?.profile as { name?: string; avatar?: string } | null;
-    if (!p || typeof p.name !== 'string') return null;
-    return { name: p.name, avatar: typeof p.avatar === 'string' ? p.avatar : '♠' };
-  } catch {
-    return null;
-  }
+  const supabase = await getSupabase();
+  const { data: row, error } = await supabase
+    .from('player_state')
+    .select('profile')
+    .eq('user_id', uid)
+    .maybeSingle();
+  if (error) throw error;
+  const p = row?.profile as { name?: string; avatar?: string } | null;
+  if (!p || typeof p.name !== 'string') return null;
+  return { name: p.name, avatar: typeof p.avatar === 'string' ? p.avatar : '♠' };
 }
 
 // ---------------------------------------------------------------------------

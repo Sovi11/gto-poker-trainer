@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import library from '../data/handLibrary.json';
-import { Hand, candidateSeats, choicesAt, decisionPoints, matches, replayState } from './handReplay';
+import { ActStep, Hand, SEAT_LETTERS, candidateSeats, choicesAt, decisionPoints, matches, priceAt, replayState } from './handReplay';
 
 const HANDS = library as unknown as Hand[];
 const dwan = HANDS.find((h) => h.id.includes('dwan-ivey'))!;
@@ -115,11 +115,63 @@ describe('decisions', () => {
     }
   });
 
+  it('always offers what the player really did', () => {
+    for (const h of HANDS) {
+      for (const seat of candidateSeats(h)) {
+        for (const i of decisionPoints(h, seat)) {
+          const did = (h.steps[i] as ActStep).a;
+          expect(choicesAt(h, i).some((c) => matches(c.a, did)), `${h.id} step ${i}: ${did}`).toBe(true);
+        }
+      }
+    }
+  });
+
   it('treats bet and raise as the same intent when grading', () => {
     expect(matches('bet', 'raise')).toBe(true);
     expect(matches('raise', 'bet')).toBe(true);
     expect(matches('call', 'fold')).toBe(false);
     expect(matches('check', 'check')).toBe(true);
+  });
+});
+
+describe('priceAt', () => {
+  // Three players, blinds 5/10. Seat A opens to 30 and seat B shoves 500.
+  const spot = (stacks: number[], antes = [0, 0, 0]): Hand => ({
+    id: 't', event: '', currency: '', players: ['a', 'b', 'c'], stacks, blinds: [0, 5, 10], antes, bb: 10,
+    hole: [['As', 'Ks'], null, null], board: [], pot: 0, potBB: 0, source: '', group: 'online',
+    steps: [
+      { t: 'act', p: 0, a: 'raise', to: 30, street: 'preflop' },
+      { t: 'act', p: 1, a: 'raise', to: 500, street: 'preflop' },
+      { t: 'act', p: 2, a: 'fold', street: 'preflop' },
+      { t: 'act', p: 0, a: 'call', amount: 470, street: 'preflop' },
+    ],
+  });
+
+  it('is the bet against the whole pot when you can cover it', () => {
+    expect(priceAt(spot([1000, 500, 1000]), 3)).toEqual({ cost: 470, win: 540, need: 470 / 1010 });
+    expect(priceAt(spot([1000, 501, 1000], [1, 1, 1]), 3)).toMatchObject({ cost: 470, win: 543 }); // antes count
+  });
+
+  it('is your stack against what it can match when you are short', () => {
+    // 100 behind the 30: you play for 130 of the shove, 130 of your own less the call, and the big blind.
+    expect(priceAt(spot([130, 500, 1000]), 3)).toMatchObject({ cost: 100, win: 30 + 130 + 10 });
+  });
+
+  it('leaves out Raise when it would do nothing', () => {
+    const kinds = (h: Hand, i: number) => choicesAt(h, i).map((c) => c.a);
+    expect(kinds(spot([1000, 1000, 1000]), 3)).toEqual(['fold', 'call', 'raise']);
+    expect(kinds(spot([1000, 500, 1000]), 3)).toEqual(['fold', 'call']); // the shover is the only one left
+    expect(kinds(spot([130, 1000, 1000]), 3)).toEqual(['fold', 'call']); // the call is your whole stack
+    expect(choicesAt(spot([130, 1000, 1000]), 3)[1].label).toBe('Call 100');
+  });
+
+  it('is nothing when there is no bet, and there is a letter for every seat', () => {
+    for (const h of HANDS.slice(0, 200)) {
+      expect(h.players.length).toBeLessThanOrEqual(SEAT_LETTERS.length);
+      h.steps.forEach((s, i) => {
+        if (s.t === 'act' && (s.a === 'check' || s.a === 'bet')) expect(priceAt(h, i)).toBeNull();
+      });
+    }
   });
 });
 

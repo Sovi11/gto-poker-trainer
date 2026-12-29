@@ -2,6 +2,9 @@ import { mulberry32 } from '../engine/cards';
 import {
   ActStep,
   Hand,
+  SEAT_LETTERS,
+  Street,
+  actionLabel,
   candidateSeats,
   decisionPoints,
   replayState,
@@ -100,6 +103,29 @@ export function briefingLines(spot: DailySpot): string[] {
     lines.push(`You are ${hand.players[seat]}, ${depth} big blinds deep.`);
   }
   return lines;
+}
+
+export interface StreetStory {
+  street: Street;
+  /** Cards dealt on this street, e.g. ["Qs", "8s", "3d"]. */
+  cards: string[];
+  /** "Seat A folds, you raise to $12, Seat C calls $8" */
+  text: string;
+}
+
+/** Everything that happened before the decision, street by street. */
+export function storySoFar({ hand, seat, step }: DailySpot): StreetStory[] {
+  const streets: { street: Street; cards: string[]; acts: string[] }[] = [{ street: 'preflop', cards: [], acts: [] }];
+  for (const s of hand.steps.slice(0, step)) {
+    if (s.t === 'board') streets.push({ street: s.street, cards: s.cards, acts: [] });
+    if (s.t !== 'act') continue;
+    const did = actionLabel(s, hand);
+    streets[streets.length - 1].acts.push(s.p === seat ? `you ${did}` : `Seat ${SEAT_LETTERS[s.p]} ${did.replace(/^\w+/, '$&s')}`);
+  }
+  return streets.map(({ street, cards, acts }) => {
+    const text = acts.join(', ') || (street === 'preflop' ? 'nobody has acted yet' : 'you are first to act');
+    return { street, cards, text: text[0].toUpperCase() + text.slice(1) };
+  });
 }
 
 /** What the real player actually chose at the frozen step, as a sentence. */

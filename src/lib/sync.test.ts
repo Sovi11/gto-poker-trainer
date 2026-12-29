@@ -1,6 +1,29 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { buildEnvelope, mergeStates, type Envelope } from './sync';
-import { saveJSON, setWriteListener } from './storage';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { buildEnvelope, getSyncStatus, mergeStates, startSync, stopSync, type Envelope } from './sync';
+import { loadJSON, saveJSON, setWriteListener } from './storage';
+
+/** The account's saved row, behind just enough of the database client for startSync. */
+const cloud = vi.hoisted(() => ({ row: null as { data: unknown } | null }));
+vi.mock('./supabase', () => ({
+  getSupabase: async () => ({
+    from: (table: string) => {
+      const q = {
+        select: () => q,
+        eq: () => q,
+        in: () => q,
+        order: () => q,
+        limit: () => q,
+        maybeSingle: async () => ({ data: table === 'player_state' ? structuredClone(cloud.row) : null, error: null }),
+        upsert: async (row: { data: unknown }) => {
+          if (table === 'player_state') cloud.row = structuredClone(row);
+          return { error: null };
+        },
+        then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(ok),
+      };
+      return q;
+    },
+  }),
+}));
 
 // Minimal in-memory Storage for the node test environment.
 class FakeStorage {
@@ -70,6 +93,13 @@ describe('mergeStates', () => {
     expect(r.remoteWon).toEqual([]);
   });
 
+  it('a value saved before the first sync never beats the account', () => {
+    const local: Envelope = { x: { v: 'blank', t: 0 } };
+    expect(mergeStates(local, { x: { v: 'saved', t: 5 } }).merged.x.v).toBe('saved');
+    expect(mergeStates(local, { x: { v: 'saved', t: 0 } }).merged.x.v).toBe('saved');
+    expect(mergeStates(local, {}).merged.x.v).toBe('blank'); // but it is kept when the account has none
+  });
+
   it('never syncs the timestamp bookkeeping key', () => {
     const local: Envelope = { '__sync_ts': { v: { a: 1 }, t: 999 } };
     const remote: Envelope = { '__sync_ts': { v: { b: 2 }, t: 1000 } };
@@ -110,5 +140,45 @@ describe('buildEnvelope', () => {
     const r = mergeStates(buildEnvelope('abc'), uploaded);
     expect(r.remoteWon).toEqual(['stats']);
     expect(r.merged['stats'].v).toEqual({ hands: 12 });
+  });
+});
+
+describe('the first sync', () => {
+  const me = { name: 'Player', avatar: '♠' };
+  const freshDevice = () => {
+    stopSync();
+    (globalThis as { localStorage?: unknown }).localStorage = new FakeStorage();
+  };
+  beforeEach(() => {
+    cloud.row = null;
+  });
+  afterEach(() => stopSync());
+
+  it('brings progress from before signing in to a second device, whatever that one had', async () => {
+    saveJSON('p/pc/daily.streak', { current: 9 }); // saved long before signing in, so it has no time
+    await startSync('u1', 'pc', me);
+    expect(getSyncStatus()).toBe('synced');
+    const sent = (cloud.row!.data as Envelope)['daily.streak'];
+    expect(sent.v).toEqual({ current: 9 });
+    expect(sent.t).toBeGreaterThan(0);
+
+    freshDevice();
+    saveJSON('p/phone/daily.streak', { current: 0 });
+    expect(await startSync('u1', 'phone', me)).toBe(true);
+    expect(loadJSON('p/phone/daily.streak', null)).toEqual({ current: 9 });
+    expect((cloud.row!.data as Envelope)['daily.streak'].v).toEqual({ current: 9 });
+  });
+
+  it('still lets a later change win', async () => {
+    saveJSON('p/pc/study.played', ['h1']);
+    await startSync('u1', 'pc', me);
+    const old = structuredClone(cloud.row);
+    const ts = loadJSON<Record<string, number>>('p/pc/__sync_ts', {});
+    stopSync();
+    saveJSON('p/pc/study.played', ['h1', 'h2']);
+    saveJSON('p/pc/__sync_ts', { 'study.played': ts['study.played'] + 1 });
+    expect(await startSync('u1', 'pc', me)).toBe(false);
+    expect((old!.data as Envelope)['study.played'].v).toEqual(['h1']);
+    expect((cloud.row!.data as Envelope)['study.played'].v).toEqual(['h1', 'h2']);
   });
 });

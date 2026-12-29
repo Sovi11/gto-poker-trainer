@@ -7,6 +7,7 @@ import {
   briefingLines,
   decisionScore,
   pickDaily,
+  storySoFar,
 } from './dailyHand';
 import { ActStep, Hand, replayState } from './handReplay';
 
@@ -73,6 +74,26 @@ describe('pickDaily', () => {
 
   it('returns null only for an empty library', () => {
     expect(pickDaily(1, [])).toBeNull();
+  });
+});
+
+describe('storySoFar', () => {
+  it('tells every action before the decision and nothing after it', () => {
+    for (let n = 1; n <= 60; n++) {
+      const spot = pickDaily(n, HANDS)!;
+      const before = spot.hand.steps.slice(0, spot.step);
+      const story = storySoFar(spot);
+      const verbs = story.map((s) => s.text).join(' ').match(/\b(folds?|checks?|calls?|bets?|raises?)\b/g) ?? [];
+      expect(verbs).toHaveLength(before.filter((s) => s.t === 'act').length);
+      expect(story.flatMap((s) => s.cards)).toEqual(replayState(spot.hand, spot.step).board);
+    }
+  });
+
+  it('speaks to you and about everyone else', () => {
+    const text = Array.from({ length: 60 }, (_, i) => storySoFar(pickDaily(i + 1, HANDS)!)).flat().map((s) => s.text).join(' | ');
+    expect(text).toMatch(/you raise to|You raise to/);
+    expect(text).toMatch(/Seat [A-J] folds/);
+    expect(text).not.toMatch(/you \w+s\b (to|\d)/i);
   });
 });
 

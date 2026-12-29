@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { loadJSON, saveJSON, purgeProfile, scopedKey, setActiveProfileKey } from './storage';
 
 // Local profiles — not authentication.
@@ -13,6 +13,10 @@ export interface Profile {
   name: string;
   avatar: string;
   createdAt: number;
+  /** Made for a first visit, so nobody has to fill in a form. Naming it or signing in makes it a real player. */
+  guest?: true;
+  /** The account this player belongs to, once signed in (see lib/account). */
+  account?: string;
 }
 
 export const AVATARS = ['♠', '♥', '♦', '♣', '🂡', '🎩', '🦈', '🪨', '🔥', '🐟', '🤖', '🚉'];
@@ -32,20 +36,27 @@ function persist(list: Profile[]): void {
   saveJSON(PROFILES_KEY, list);
 }
 
-export function createProfile(name: string, avatar: string): Profile {
+export function createProfile(name: string, avatar: string, guest = false): Profile {
   const clean = name.trim().slice(0, 24) || 'Player';
   const profile: Profile = {
     id: `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`,
     name: clean,
     avatar,
     createdAt: Date.now(),
+    ...(guest && { guest }),
   };
   persist([...listProfiles(), profile]);
   return profile;
 }
 
-export function renameProfile(id: string, name: string): void {
-  persist(listProfiles().map((p) => (p.id === id ? { ...p, name: name.trim().slice(0, 24) || p.name } : p)));
+/** Change a player's name, avatar or account. Either way they are no longer a guest. */
+export function updateProfile(id: string, change: Partial<Pick<Profile, 'name' | 'avatar' | 'account'>>): void {
+  persist(
+    listProfiles().map(({ guest, ...p }) => {
+      if (p.id !== id) return guest ? { ...p, guest } : p;
+      return { ...p, ...change, name: change.name?.trim().slice(0, 24) || p.name };
+    }),
+  );
 }
 
 export function deleteProfile(id: string): void {
@@ -68,16 +79,37 @@ export function initProfileScope(): string | null {
   return resolved;
 }
 
+/**
+ * Who is playing when the site opens: the last player, else the only one saved
+ * here, else a new guest. Null means there are several and somebody has to say.
+ */
+export function startingProfile(): string | null {
+  const last = initProfileScope();
+  if (last) return last;
+  const saved = listProfiles();
+  if (saved.length > 1) return null;
+  const { id } = saved[0] ?? createProfile('', AVATARS[0], true);
+  activateProfile(id);
+  return id;
+}
+
 // ---------------------------------------------------------------------------
 // Profile-scoped persistent state
 // ---------------------------------------------------------------------------
 
-/** Like usePersistentState, but the key is namespaced to the active profile. */
+/**
+ * Like usePersistentState, but the key is namespaced to the active profile and
+ * nothing is written until the value changes: a default saved just by opening a
+ * page would look like progress to the cloud sync.
+ */
 export function useProfileState<T>(key: string, initial: T) {
   const full = scopedKey(key);
   const [value, setValue] = useState<T>(() => loadJSON(full, initial));
+  const saved = useRef(value);
 
   useEffect(() => {
+    if (value === saved.current) return;
+    saved.current = value;
     saveJSON(full, value);
   }, [full, value]);
 
