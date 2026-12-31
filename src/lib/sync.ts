@@ -4,6 +4,8 @@ import { TABLE_KEY } from './savedTable';
 import { HANDS_DELETED_KEY, HANDS_KEY } from './handHistory';
 import { HANDS_SEEN_KEY, pullHands, pushHands } from './handSync';
 import { SESSIONS_KEY, mergeSessions, type TableSession } from './ledger';
+import { DEFAULT_NAME, updateProfile } from './profiles';
+import type { DailyStreak } from '../drills/daily';
 
 // Cloud sync: mirrors the active profile's localStorage keyspace into one
 // Supabase row, last-write-wins per key.
@@ -36,9 +38,19 @@ export interface MergeResult {
   pushNeeded: boolean;
 }
 
+/** Progress that adds up when a player joins an account that has some too, so neither side's is lost. */
+const JOIN: Record<string, (local: never, remote: never) => unknown> = {
+  'study.played': (l: string[], r: string[]) => [...new Set([...l, ...r])],
+  'daily.streak': (l: DailyStreak, r: DailyStreak) => {
+    const [last, other] = l.lastSolvedDay > r.lastSolvedDay ? [l, r] : [r, l];
+    return other.best > last.best ? { ...last, best: other.best } : last;
+  },
+};
+
 /**
  * Last-write-wins per key. Time 0 means saved before this player ever synced, so
- * it never beats what the account has. Pure so it can be tested to death.
+ * it never beats what the account has: it adds to it (JOIN) or gives way. Pure so
+ * it can be tested to death.
  */
 export function mergeStates(local: Envelope, remote: Envelope): MergeResult {
   const merged: Envelope = {};
@@ -55,6 +67,14 @@ export function mergeStates(local: Envelope, remote: Envelope): MergeResult {
       merged[k] = { v, t: Math.max(l.t, r.t) };
       if (JSON.stringify(v) !== JSON.stringify(l.v)) remoteWon.push(k);
       if (v.length !== (r.v as TableSession[]).length || l.t > r.t) pushNeeded = true;
+      continue;
+    }
+    if (l && r && l.t === 0 && JOIN[k]) {
+      const v = JOIN[k](l.v as never, r.v as never);
+      const grew = JSON.stringify(v) !== JSON.stringify(r.v);
+      merged[k] = { v, t: grew ? 0 : r.t }; // 0: startSync gives it the time of the join
+      if (JSON.stringify(v) !== JSON.stringify(l.v)) remoteWon.push(k);
+      if (grew) pushNeeded = true;
       continue;
     }
     if (l && (!r || l.t > r.t || (l.t === r.t && l.t > 0))) {
@@ -197,7 +217,8 @@ export async function startSync(
   profileMeta: { name: string; avatar: string },
 ): Promise<boolean> {
   stopSync();
-  active = { uid, profileId, profileMeta };
+  const mine = { uid, profileId, profileMeta };
+  active = mine;
   setWriteListener(handleWrite);
   let changed = false;
   try {
@@ -205,11 +226,20 @@ export async function startSync(
     const supabase = await getSupabase();
     const { data: row, error } = await supabase
       .from('player_state')
-      .select('data')
+      .select('data,profile')
       .eq('user_id', uid)
       .maybeSingle();
     if (error) throw error;
     const remote = (row?.data ?? {}) as Envelope;
+    // A name picked on one device reaches the others that still say "Player".
+    const saved = row?.profile as { name: string; avatar: string } | undefined;
+    const savedName = saved?.name && saved.name !== DEFAULT_NAME;
+    const ownName = profileMeta.name !== DEFAULT_NAME;
+    if (saved && savedName && !ownName) {
+      mine.profileMeta = { name: saved.name, avatar: saved.avatar };
+      updateProfile(profileId, mine.profileMeta);
+      changed = true;
+    }
     const local = buildEnvelope(profileId);
     const { merged, remoteWon, pushNeeded } = mergeStates(local, remote);
     const prefix = scopePrefix(profileId);
@@ -219,7 +249,7 @@ export async function startSync(
     const now = Date.now();
     writeQuietly(prefix + TS_KEY, Object.fromEntries(Object.entries(merged).map(([k, s]) => [k, s.t || now])));
     if (await pullHands(supabase, uid, profileId, writeQuietly)) changed = true;
-    if (pushNeeded || !row) {
+    if (pushNeeded || !row || (ownName && !savedName)) {
       await pushNow();
     } else {
       await pushHands(supabase, uid, profileId, writeQuietly);

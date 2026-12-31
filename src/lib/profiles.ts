@@ -21,6 +21,9 @@ export interface Profile {
 
 export const AVATARS = ['♠', '♥', '♦', '♣', '🂡', '🎩', '🦈', '🪨', '🔥', '🐟', '🤖', '🚉'];
 
+/** What a player is called until they pick a name. */
+export const DEFAULT_NAME = 'Player';
+
 const PROFILES_KEY = 'profiles';
 const ACTIVE_KEY = 'activeProfile';
 
@@ -37,7 +40,7 @@ function persist(list: Profile[]): void {
 }
 
 export function createProfile(name: string, avatar: string, guest = false): Profile {
-  const clean = name.trim().slice(0, 24) || 'Player';
+  const clean = name.trim().slice(0, 24) || DEFAULT_NAME;
   const profile: Profile = {
     id: `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`,
     name: clean,

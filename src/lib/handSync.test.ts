@@ -24,6 +24,7 @@ class FakeDb {
   rows: Row[] = [];
   sent = 0;
   down = false;
+  readOnly = false;
   from() {
     const where: ((r: Row) => boolean)[] = [];
     let del = false;
@@ -44,7 +45,7 @@ class FakeDb {
       order: () => ((sort = true), q),
       limit: (n: number) => ((max = n), q),
       upsert: async (rows: Row[]) => {
-        if (this.down) return { error: new Error('down') };
+        if (this.down || this.readOnly) return { error: new Error('down') };
         this.sent += rows.length;
         for (const row of structuredClone(rows)) this.rows = [...this.rows.filter((r) => r.user_id !== row.user_id || r.id !== row.id), row];
         return { error: null };
@@ -132,6 +133,30 @@ describe('hand sync', () => {
     expect(loadHands()).toHaveLength(MAX_HANDS);
     expect(db.rows).toHaveLength(MAX_HANDS + 40);
     expect(await sync()).toBe(false); // the trimmed ones are not fetched back
+  });
+
+  it('a full device joining an account loses none of its own hands', async () => {
+    on('phone');
+    play(5000, 40);
+    await sync();
+    on('pc');
+    play(1, MAX_HANDS);
+    await sync();
+    expect(loadHands()).toHaveLength(MAX_HANDS);
+    expect(ids()[0]).toBe('h5039'); // the phone's are newer
+    expect(db.rows).toHaveLength(MAX_HANDS + 40); // the ones that no longer fit here are in the cloud
+  });
+
+  it('a full device keeps its hands when the upload fails', async () => {
+    on('phone');
+    play(5000, 40);
+    await sync();
+    on('pc');
+    play(1, MAX_HANDS);
+    db.readOnly = true;
+    await expect(sync()).rejects.toThrow('down');
+    expect(ids()).toHaveLength(MAX_HANDS);
+    expect(ids()[MAX_HANDS - 1]).toBe('h1');
   });
 
   it('deleting a hand deletes it everywhere it is not already saved, and never brings it back', async () => {

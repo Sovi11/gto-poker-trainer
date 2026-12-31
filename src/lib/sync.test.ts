@@ -3,7 +3,7 @@ import { buildEnvelope, getSyncStatus, mergeStates, startSync, stopSync, type En
 import { loadJSON, saveJSON, setWriteListener } from './storage';
 
 /** The account's saved row, behind just enough of the database client for startSync. */
-const cloud = vi.hoisted(() => ({ row: null as { data: unknown } | null }));
+const cloud = vi.hoisted(() => ({ row: null as { data: unknown; profile?: unknown } | null }));
 vi.mock('./supabase', () => ({
   getSupabase: async () => ({
     from: (table: string) => {
@@ -14,7 +14,7 @@ vi.mock('./supabase', () => ({
         order: () => q,
         limit: () => q,
         maybeSingle: async () => ({ data: table === 'player_state' ? structuredClone(cloud.row) : null, error: null }),
-        upsert: async (row: { data: unknown }) => {
+        upsert: async (row: { data: unknown; profile?: unknown }) => {
           if (table === 'player_state') cloud.row = structuredClone(row);
           return { error: null };
         },
@@ -167,6 +167,46 @@ describe('the first sync', () => {
     expect(await startSync('u1', 'phone', me)).toBe(true);
     expect(loadJSON('p/phone/daily.streak', null)).toEqual({ current: 9 });
     expect((cloud.row!.data as Envelope)['daily.streak'].v).toEqual({ current: 9 });
+  });
+
+  it('adds a player who has been playing for weeks to an account started on a phone', async () => {
+    saveJSON('p/phone/study.played', ['h1', 'h9']);
+    saveJSON('p/phone/daily.streak', { current: 1, best: 1, lastSolvedDay: 100 });
+    await startSync('u1', 'phone', me);
+
+    freshDevice();
+    saveJSON('p/pc/study.played', ['h1', 'h2', 'h3']);
+    saveJSON('p/pc/daily.streak', { current: 6, best: 9, lastSolvedDay: 101 });
+    expect(await startSync('u1', 'pc', me)).toBe(true);
+    expect(loadJSON('p/pc/study.played', [])).toEqual(['h1', 'h2', 'h3', 'h9']);
+    expect(loadJSON('p/pc/daily.streak', null)).toEqual({ current: 6, best: 9, lastSolvedDay: 101 });
+    const sent = cloud.row!.data as Envelope;
+    expect(sent['study.played'].v).toEqual(['h1', 'h2', 'h3', 'h9']);
+    expect(sent['daily.streak'].v).toEqual({ current: 6, best: 9, lastSolvedDay: 101 });
+  });
+
+  it('keeps the longest streak even when the account played last', () => {
+    const r = mergeStates(
+      { 'daily.streak': { v: { current: 0, best: 9, lastSolvedDay: 90 }, t: 0 } },
+      { 'daily.streak': { v: { current: 2, best: 2, lastSolvedDay: 101 }, t: 5 } },
+    );
+    expect(r.merged['daily.streak'].v).toEqual({ current: 2, best: 9, lastSolvedDay: 101 });
+    expect(r.remoteWon).toEqual(['daily.streak']);
+    expect(r.pushNeeded).toBe(true);
+  });
+
+  it('carries your name to a device that only knows you as Player', async () => {
+    saveJSON('profiles', [{ id: 'phone', name: 'Player', avatar: '♠', createdAt: 1, account: 'u1' }]);
+    await startSync('u1', 'phone', me);
+    stopSync();
+    await startSync('u1', 'pc', { name: 'Pravar', avatar: '🦈' }); // nothing else is new, but the name is
+    expect(cloud.row!.profile).toEqual({ name: 'Pravar', avatar: '🦈' });
+    stopSync();
+    saveJSON('p/phone/study.played', ['h1']);
+    expect(await startSync('u1', 'phone', me)).toBe(true);
+    expect(loadJSON<{ name: string }[]>('profiles', [])[0]).toMatchObject({ name: 'Pravar', avatar: '🦈' });
+    expect((cloud.row!.data as Envelope)['study.played']).toBeDefined();
+    expect(cloud.row!.profile).toEqual({ name: 'Pravar', avatar: '🦈' }); // and is not undone from there
   });
 
   it('still lets a later change win', async () => {

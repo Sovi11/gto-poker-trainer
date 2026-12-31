@@ -20,6 +20,8 @@ export interface Cloud {
   enabled: boolean;
   status: SyncStatus;
   email: string | null;
+  /** Signed in, but the account belongs to another player on this device, so nothing here is saved to it. */
+  notSaving: boolean;
   signOut: () => Promise<void>;
 }
 
@@ -28,6 +30,7 @@ export function useCloud(profileId: string, onRemoteApplied: () => void, onAccou
     supabaseEnabled() ? getSyncStatus() : 'disabled',
   );
   const [email, setEmail] = useState<string | null>(null);
+  const [notSaving, setNotSaving] = useState(false);
 
   useEffect(() => {
     if (!supabaseEnabled()) return;
@@ -40,6 +43,7 @@ export function useCloud(profileId: string, onRemoteApplied: () => void, onAccou
       if (!session) {
         startedForUid = null;
         setEmail(null);
+        setNotSaving(false);
         stopSync();
         return;
       }
@@ -54,7 +58,10 @@ export function useCloud(profileId: string, onRemoteApplied: () => void, onAccou
         onAccount(link.profileId); // reopens as the account's player, which starts the sync
         return;
       }
-      if (link.profileId !== profileId) return; // a different player owns the account
+      if (link.profileId !== profileId) {
+        setNotSaving(true); // a different player owns the account
+        return;
+      }
       const me = listProfiles().find((p) => p.id === profileId);
       const changed = await startSync(uid, profileId, {
         name: me?.name ?? 'Player',
@@ -94,5 +101,5 @@ export function useCloud(profileId: string, onRemoteApplied: () => void, onAccou
     }
   }, []);
 
-  return { enabled: supabaseEnabled(), status, email, signOut: doSignOut };
+  return { enabled: supabaseEnabled(), status, email, notSaving, signOut: doSignOut };
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { linkAccount } from './account';
+import { claimAccount, linkAccount } from './account';
 import { activateProfile, createProfile, getActiveProfileId, listProfiles, startingProfile, updateProfile } from './profiles';
 import { getCloudLink, setCloudLink } from './sync';
 import { setActiveProfileKey } from './storage';
@@ -96,6 +96,14 @@ describe('linkAccount', () => {
     expect((await linkAccount('u1', other!.profileId, asNew))!.profileId).toBe(first); // back to their own
   });
 
+  it('an account nobody named yet goes to whoever signs in, under their own name', async () => {
+    const other = createProfile('Player', '♠');
+    const pravar = createProfile('Pravar', '🦈');
+    expect(await linkAccount('u1', pravar.id, async () => ({ name: 'Player', avatar: '♠' }))).toEqual({ profileId: pravar.id, fresh: true });
+    expect(listProfiles()).toMatchObject([{ id: other.id, name: 'Player' }, { id: pravar.id, name: 'Pravar', avatar: '🦈', account: 'u1' }]);
+    expect(listProfiles()[0].account).toBeUndefined();
+  });
+
   it('asks the cloud only until it is linked, and guesses nothing when it is down', async () => {
     const id = startingProfile()!;
     await expect(linkAccount('u1', id, () => Promise.reject(new Error('down')))).rejects.toThrow();
@@ -105,5 +113,34 @@ describe('linkAccount', () => {
     const fetchProfile = vi.fn(asPravar);
     expect(await linkAccount('u1', id, fetchProfile)).toEqual({ profileId: id, fresh: false });
     expect(fetchProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe('claimAccount', () => {
+  it('moves an account from one player on this device to another, for good', async () => {
+    const player = startingProfile()!;
+    await linkAccount('u1', player, asNew);
+    const pravar = createProfile('Pravar', '🦈');
+    claimAccount('u1', pravar.id);
+    expect(getCloudLink()).toEqual({ uid: 'u1', profileId: pravar.id });
+    expect(listProfiles()).toMatchObject([{ id: player, name: 'Player' }, { id: pravar.id, name: 'Pravar', account: 'u1' }]);
+    setCloudLink(null); // signed out and back in: still Pravar's, and not renamed
+    expect((await linkAccount('u1', player, async () => ({ name: 'Player', avatar: '♠' })))!.profileId).toBe(pravar.id);
+    expect(names()).toEqual(['Player', 'Pravar']);
+    setCloudLink(null); // the old player's hands are in u1, so nobody else's account gets them
+    expect((await linkAccount('u2', player, asNew))!.profileId).not.toBe(player);
+    claimAccount('u1', player); // but u1 can go back
+    expect(getCloudLink()).toEqual({ uid: 'u1', profileId: player });
+  });
+
+  it('leaves a player who already has another account alone', async () => {
+    const a = startingProfile()!;
+    await linkAccount('u1', a, asNew);
+    setCloudLink(null);
+    const b = createProfile('B', '♥');
+    await linkAccount('u2', b.id, asNew);
+    claimAccount('u2', a);
+    expect(getCloudLink()).toEqual({ uid: 'u2', profileId: b.id });
+    expect(listProfiles().map((p) => p.account)).toEqual(['u1', 'u2']);
   });
 });

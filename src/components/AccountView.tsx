@@ -3,7 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { AVATARS, Profile, createProfile, deleteProfile, listProfiles, updateProfile } from '../lib/profiles';
 import { getSession, onAuthChange, signInWithEmail, signInWithGoogle, signOut, supabaseEnabled } from '../lib/supabase';
 import { getCloudLink, setCloudLink } from '../lib/sync';
-import { linkAccount } from '../lib/account';
+import { canClaim, claimAccount, linkAccount } from '../lib/account';
 import { Theme } from '../lib/useTheme';
 import { InstallButton } from './InstallButton';
 
@@ -88,7 +88,7 @@ export function AccountView({ current, onPick, onChange, theme, onTheme }: Props
         </div>
       )}
 
-      {me && supabaseEnabled() && <SignIn current={me.id} onLinked={onPick} />}
+      {me && supabaseEnabled() && <SignIn current={me.id} onLinked={onPick} onClaimed={onChange} />}
 
       {me ? (
         <details className="panel" open={players.length > 1}>
@@ -101,7 +101,7 @@ export function AccountView({ current, onPick, onChange, theme, onTheme }: Props
         <div className="panel">{people}</div>
       )}
 
-      {!me && supabaseEnabled() && <SignIn current={null} onLinked={onPick} />}
+      {!me && supabaseEnabled() && <SignIn current={null} onLinked={onPick} onClaimed={onChange} />}
 
       {onTheme && (
         <div className="panel">
@@ -171,7 +171,7 @@ function PlayerForm({
 
 // Optional account: Google or an emailed link. It syncs one player across
 // devices; on a new device that player comes back by itself (lib/account).
-function SignIn({ current, onLinked }: { current: string | null; onLinked: (id: string) => void }) {
+function SignIn({ current, onLinked, onClaimed }: { current: string | null; onLinked: (id: string) => void; onClaimed: () => void }) {
   const [session, setSession] = useState<Session | null>(null);
   const [checked, setChecked] = useState(false);
   const [email, setEmail] = useState('');
@@ -226,15 +226,35 @@ function SignIn({ current, onLinked }: { current: string | null; onLinked: (id: 
   if (session) {
     const link = getCloudLink();
     const owner = link?.uid === session.user.id ? listProfiles().find((p) => p.id === link.profileId) : null;
+    const me = listProfiles().find((p) => p.id === current);
+    const wrongPlayer = me && owner && owner.id !== me.id;
     return (
       <div className="panel">
         <h3>Signed in</h3>
         <p>
           {session.user.email}
           {owner && owner.id === current && '. Your hands and progress save to this account.'}
-          {owner && owner.id !== current && `. This account saves ${owner.name}’s hands, not yours.`}
         </p>
+        {wrongPlayer && (
+          <p role="status">
+            <strong>{me.name}’s hands are not being saved.</strong> On this device the account belongs to {owner.name}.
+          </p>
+        )}
         {error && <p className="error small">{error}</p>}
+        {wrongPlayer && canClaim(session.user.id, me.id) && (
+          <>
+            <button
+              className="primary big"
+              onClick={() => {
+                claimAccount(session.user.id, me.id);
+                onClaimed();
+              }}
+            >
+              Save {me.name}’s hands
+            </button>
+            <p className="muted small">Hands already in the account stay there and show up here too.</p>
+          </>
+        )}
         <div className="btn-row">
           <button
             onClick={() => {

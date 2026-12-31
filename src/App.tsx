@@ -187,6 +187,13 @@ function Logo(link: { href?: string; onClick?: () => void }) {
 
 function SyncLink({ cloud, ...link }: { cloud: Cloud; href: string; onClick: () => void }) {
   if (!cloud.enabled) return null;
+  if (cloud.notSaving) {
+    return (
+      <a className="sync offline" {...link} title="You are signed in, but your hands are not being saved">
+        Not saving
+      </a>
+    );
+  }
   if (cloud.status === 'signedOut' || cloud.status === 'disabled') {
     return (
       <a className="sign-in" {...link} title="Save your hands and progress, and get them on any device">

@@ -72,6 +72,14 @@ const LIST_LIMIT = MAX_HANDS;
 const CHUNK = 100;
 const chunks = <T>(xs: T[]): T[][] => Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) => xs.slice(i * CHUNK, (i + 1) * CHUNK));
 
+/** Upload some hands. Gives back the revision they were saved as. Throws when the server does. */
+async function send(db: SupabaseClient, uid: string, hands: HandRecord[]): Promise<number> {
+  const rev = Date.now();
+  const { error } = await db.from('hands').upsert(hands.map((h) => ({ user_id: uid, id: h.id, ts: h.ts, rev, data: h })), { onConflict: 'user_id,id' });
+  if (error) throw error;
+  return rev;
+}
+
 type Write = (key: string, value: unknown) => void;
 const keyOf = (profileId: string, key: string) => `p/${profileId}/${key}`;
 const localHands = (profileId: string) => loadJSON<HandRecord[]>(keyOf(profileId, HANDS_KEY), []);
@@ -98,9 +106,7 @@ export async function pushHands(db: SupabaseClient, uid: string, profileId: stri
     write(keyOf(profileId, HANDS_DELETED_KEY), loadJSON<string[]>(keyOf(profileId, HANDS_DELETED_KEY), []).filter((id) => !done.has(id)));
   }
   for (const batch of chunks(handsToPush(localHands(profileId), loadSeen(profileId, uid)))) {
-    const rev = Date.now();
-    const { error } = await db.from('hands').upsert(batch.map((h) => ({ user_id: uid, id: h.id, ts: h.ts, rev, data: h })), { onConflict: 'user_id,id' });
-    if (error) throw error;
+    const rev = await send(db, uid, batch);
     // Marked with the hash of what was sent, so an edit made meanwhile still counts as unsent.
     const seen = loadSeen(profileId, uid);
     for (const h of batch) seen[h.id] = [rev, hashHand(h)];
@@ -123,7 +129,11 @@ export async function pullHands(db: SupabaseClient, uid: string, profileId: stri
     for (const r of data) got.push({ rev: Number(r.rev), data: r.data as HandRecord });
   }
   if (!got.length) return false;
-  write(keyOf(profileId, HANDS_KEY), mergeHands(localHands(profileId), got.map((g) => g.data)));
+  const all = mergeHands(localHands(profileId), got.map((g) => g.data));
+  // A full device drops its oldest hands to make room. Any the account does not have yet go there first.
+  const kept = new Set(all.map((h) => h.id));
+  for (const batch of chunks(handsToPush(localHands(profileId), loadSeen(profileId, uid)).filter((h) => !kept.has(h.id)))) await send(db, uid, batch);
+  write(keyOf(profileId, HANDS_KEY), all);
   const seen = loadSeen(profileId, uid);
   for (const g of got) seen[g.data.id] = [g.rev, hashHand(g.data)];
   saveSeen(profileId, uid, seen, write);
